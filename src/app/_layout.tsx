@@ -12,7 +12,6 @@ import {
   SpaceGrotesk_500Medium,
   SpaceGrotesk_700Bold,
 } from '@expo-google-fonts/space-grotesk';
-import { BlurView } from 'expo-blur';
 import { useFonts } from 'expo-font';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Tabs } from 'expo-router';
@@ -29,7 +28,6 @@ import {
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -41,7 +39,6 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ConfirmProvider } from '@/components/ConfirmDialog';
 import { LaunchSplash } from '@/components/LaunchSplash';
 import { triggerHaptic } from '@/services/haptics';
-import { playSoundEffect } from '@/services/soundEffects';
 import { SystemProvider, useSystemStore } from '@/store/useSystemStore';
 import { FONTS } from '@/theme/typography';
 
@@ -68,10 +65,9 @@ const TAB_LABELS: Record<string, string> = {
 const TAB_ORDER = new Set(['index', 'workout', 'study', 'sleep', 'expenses', 'settings']);
 
 /**
- * Floating Pill Dock with pixel-accurate centering and liquid glass droplet animation:
- * - Measures the inner borderless row so borderWidth never offsets the capsule.
- * - Stretches horizontally & compresses vertically mid-travel like a fluid droplet,
- *   then pops cleanly into place with a specular glossy highlight and icon bounce.
+ * Floating Pill Dock — centered using a borderless inner measurement row,
+ * with a snappy liquid droplet capsule animation (zero icon transform switching,
+ * zero audio-decoder contention on tab switch).
  */
 function FloatingDockTabBar({ state, emitter, navigateToTab, navigation, insets }: any) {
   const { theme } = useSystemStore();
@@ -89,58 +85,57 @@ function FloatingDockTabBar({ state, emitter, navigateToTab, navigation, insets 
 
   const slideAnim = useRef(new Animated.Value(activeVisibleIndex)).current;
   const dropStretch = useRef(new Animated.Value(0)).current;
-  const iconPop = useRef(new Animated.Value(1)).current;
+  const runningAnimRef = useRef<Animated.CompositeAnimation | null>(null);
   const prevIdxRef = useRef(activeVisibleIndex);
 
   useEffect(() => {
     const moved = prevIdxRef.current !== activeVisibleIndex;
     prevIdxRef.current = activeVisibleIndex;
 
-    if (moved) {
-      dropStretch.setValue(0);
-      iconPop.setValue(0.82);
+    runningAnimRef.current?.stop();
 
-      Animated.parallel([
-        Animated.spring(slideAnim, {
-          toValue: activeVisibleIndex,
-          tension: 290,
-          friction: 22,
-          mass: 0.72,
-          useNativeDriver: true,
-        }),
-        // Glass droplet squash-and-stretch impulse
-        Animated.sequence([
-          Animated.timing(dropStretch, {
-            toValue: 1,
-            duration: 95,
-            useNativeDriver: true,
-          }),
-          Animated.spring(dropStretch, {
-            toValue: 0,
-            tension: 260,
-            friction: 14,
-            useNativeDriver: true,
-          }),
-        ]),
-        // Snappy active icon pop
-        Animated.spring(iconPop, {
-          toValue: 1,
-          tension: 340,
-          friction: 12,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    } else {
+    if (!moved) {
       slideAnim.setValue(activeVisibleIndex);
+      dropStretch.setValue(0);
+      return;
     }
-  }, [activeVisibleIndex, dropStretch, iconPop, slideAnim]);
+
+    dropStretch.setValue(0);
+    const anim = Animated.parallel([
+      Animated.spring(slideAnim, {
+        toValue: activeVisibleIndex,
+        tension: 260,
+        friction: 22,
+        mass: 0.75,
+        useNativeDriver: true,
+      }),
+      Animated.sequence([
+        Animated.timing(dropStretch, {
+          toValue: 1,
+          duration: 80,
+          useNativeDriver: true,
+        }),
+        Animated.spring(dropStretch, {
+          toValue: 0,
+          tension: 240,
+          friction: 15,
+          useNativeDriver: true,
+        }),
+      ]),
+    ]);
+    runningAnimRef.current = anim;
+    anim.start();
+
+    return () => {
+      anim.stop();
+    };
+  }, [activeVisibleIndex, dropStretch, slideAnim]);
 
   const slotWidth =
     innerWidth > 0 && visibleRoutes.length > 0
       ? innerWidth / visibleRoutes.length
       : 0;
 
-  // Measure the borderless inner row — zero borderWidth drift on any tab!
   const onInnerLayout = (e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width;
     if (Math.abs(w - innerWidth) > 0.5) setInnerWidth(w);
@@ -158,11 +153,11 @@ function FloatingDockTabBar({ state, emitter, navigateToTab, navigation, insets 
 
   const dropletScaleX = dropStretch.interpolate({
     inputRange: [0, 1],
-    outputRange: [1, 1.15],
+    outputRange: [1, 1.12],
   });
   const dropletScaleY = dropStretch.interpolate({
     inputRange: [0, 1],
-    outputRange: [1, 0.89],
+    outputRange: [1, 0.91],
   });
 
   return (
@@ -180,36 +175,6 @@ function FloatingDockTabBar({ state, emitter, navigateToTab, navigation, insets 
           },
         ]}
       >
-        {Platform.OS === 'ios' ? (
-          <BlurView
-            intensity={58}
-            tint={theme.glassBlurTint}
-            style={StyleSheet.absoluteFill}
-          />
-        ) : (
-          <LinearGradient
-            colors={
-              theme.mode === 'light'
-                ? ['#FFFFFF', '#F7F9FE']
-                : ['#181F2E', '#121723']
-            }
-            start={{ x: 0, y: 0 }}
-            end={{ x: 0, y: 1 }}
-            style={StyleSheet.absoluteFill}
-            pointerEvents="none"
-          />
-        )}
-
-        {/* Top bevel specular sheen */}
-        <LinearGradient
-          colors={[theme.glassSpecular, theme.glassSpecularFade]}
-          start={{ x: 0.5, y: 0 }}
-          end={{ x: 0.5, y: 1 }}
-          style={styles.dockSpecular}
-          pointerEvents="none"
-        />
-
-        {/* Inner borderless measurement row guarantees exact 0px centering */}
         <View style={styles.dockInnerRow} onLayout={onInnerLayout}>
           {slotWidth > 0 ? (
             <Animated.View
@@ -219,7 +184,6 @@ function FloatingDockTabBar({ state, emitter, navigateToTab, navigation, insets 
                 {
                   width: slotWidth,
                   backgroundColor: theme.cyan,
-                  shadowColor: theme.cyan,
                   transform: [
                     { translateX },
                     { scaleX: dropletScaleX },
@@ -228,9 +192,8 @@ function FloatingDockTabBar({ state, emitter, navigateToTab, navigation, insets 
                 },
               ]}
             >
-              {/* Glossy liquid droplet top highlight */}
               <LinearGradient
-                colors={['rgba(255,255,255,0.40)', 'rgba(255,255,255,0.0)']}
+                colors={['rgba(255,255,255,0.34)', 'rgba(255,255,255,0.0)']}
                 start={{ x: 0.5, y: 0 }}
                 end={{ x: 0.5, y: 1 }}
                 style={styles.dropletGloss}
@@ -253,7 +216,6 @@ function FloatingDockTabBar({ state, emitter, navigateToTab, navigation, insets 
               });
               if (!isFocused && !event?.defaultPrevented) {
                 triggerHaptic('tick');
-                playSoundEffect('tick');
                 if (typeof navigateToTab === 'function') {
                   navigateToTab(route.key);
                 } else {
@@ -273,17 +235,11 @@ function FloatingDockTabBar({ state, emitter, navigateToTab, navigation, insets 
                 accessibilityLabel={label}
                 style={styles.dockItem}
               >
-                <Animated.View
-                  style={{
-                    transform: [{ scale: isFocused ? iconPop : 1 }],
-                  }}
-                >
-                  <Icon
-                    size={isFocused ? 17.5 : 18}
-                    color={fg}
-                    strokeWidth={isFocused ? 2.5 : 1.85}
-                  />
-                </Animated.View>
+                <Icon
+                  size={isFocused ? 17.5 : 18}
+                  color={fg}
+                  strokeWidth={isFocused ? 2.5 : 1.85}
+                />
                 <Text
                   style={[
                     styles.dockLabel,
@@ -321,6 +277,7 @@ function ThemedNavigation() {
         tabBar={renderFloatingDock}
         screenOptions={{
           headerShown: false,
+          lazy: true,
           sceneStyle: { backgroundColor: theme.bg },
         }}
       >
@@ -385,23 +342,15 @@ const styles = StyleSheet.create({
     borderRadius: 32,
     borderWidth: 1,
     padding: 5,
-    overflow: 'hidden',
-    shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.14,
-    shadowRadius: 28,
-    elevation: 12,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.12,
+    shadowRadius: 22,
+    elevation: 10,
   },
   dockInnerRow: {
     flexDirection: 'row',
     position: 'relative',
     width: '100%',
-  },
-  dockSpecular: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 16,
   },
   activeCapsule: {
     position: 'absolute',
@@ -410,18 +359,14 @@ const styles = StyleSheet.create({
     left: 0,
     borderRadius: 27,
     overflow: 'hidden',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 3,
   },
   dropletGloss: {
     position: 'absolute',
     top: 0,
     left: 6,
     right: 6,
-    height: 18,
-    borderRadius: 9,
+    height: 16,
+    borderRadius: 8,
   },
   dockItem: {
     flex: 1,

@@ -19,6 +19,7 @@ interface CompanionAvatarProps {
   secondaryColor: string;
   signalColor?: string;
   size?: number;
+  active?: boolean;
 }
 
 const RANK_ORDER: RankTier[] = [
@@ -42,6 +43,7 @@ export const CompanionAvatar = memo(function CompanionAvatar({
   secondaryColor,
   signalColor,
   size = 68,
+  active = true,
 }: CompanionAvatarProps) {
   const floatAnim = useRef(new Animated.Value(0)).current;
   const breathAnim = useRef(new Animated.Value(0.96)).current;
@@ -50,6 +52,7 @@ export const CompanionAvatar = memo(function CompanionAvatar({
   const tierIndex = Math.max(0, RANK_ORDER.indexOf(tier));
 
   useEffect(() => {
+    if (!active) return;
     const floatLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(floatAnim, {
@@ -102,7 +105,7 @@ export const CompanionAvatar = memo(function CompanionAvatar({
       breathLoop.stop();
       haloLoop.stop();
     };
-  }, [breathAnim, floatAnim, haloAnim]);
+  }, [active, breathAnim, floatAnim, haloAnim]);
 
   const haloSpin = haloAnim.interpolate({
     inputRange: [0, 1],

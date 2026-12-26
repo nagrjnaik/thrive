@@ -92,6 +92,7 @@ export function RankDetailsModal({ visible, onClose }: RankDetailsModalProps) {
                 primaryColor={rank.gradient[0]}
                 secondaryColor={rank.gradient[1]}
                 size={104}
+                active={visible}
               />
 
               <LinearGradient

@@ -224,38 +224,49 @@ export function GlassSegmentedControl<K extends string>({
   );
   const slideAnim = useRef(new Animated.Value(activeIdx)).current;
   const stretchAnim = useRef(new Animated.Value(0)).current;
+  const runningAnimRef = useRef<Animated.CompositeAnimation | null>(null);
   const prevIdxRef = useRef(activeIdx);
 
   useEffect(() => {
     const moved = prevIdxRef.current !== activeIdx;
     prevIdxRef.current = activeIdx;
-    if (moved) {
+    runningAnimRef.current?.stop();
+
+    if (!moved) {
+      slideAnim.setValue(activeIdx);
       stretchAnim.setValue(0);
-      Animated.parallel([
-        Animated.spring(slideAnim, {
-          toValue: activeIdx,
-          tension: 280,
-          friction: 22,
-          mass: 0.72,
+      return;
+    }
+
+    stretchAnim.setValue(0);
+    const anim = Animated.parallel([
+      Animated.spring(slideAnim, {
+        toValue: activeIdx,
+        tension: 260,
+        friction: 22,
+        mass: 0.75,
+        useNativeDriver: true,
+      }),
+      Animated.sequence([
+        Animated.timing(stretchAnim, {
+          toValue: 1,
+          duration: 80,
           useNativeDriver: true,
         }),
-        Animated.sequence([
-          Animated.timing(stretchAnim, {
-            toValue: 1,
-            duration: 90,
-            useNativeDriver: true,
-          }),
-          Animated.spring(stretchAnim, {
-            toValue: 0,
-            tension: 250,
-            friction: 14,
-            useNativeDriver: true,
-          }),
-        ]),
-      ]).start();
-    } else {
-      slideAnim.setValue(activeIdx);
-    }
+        Animated.spring(stretchAnim, {
+          toValue: 0,
+          tension: 240,
+          friction: 15,
+          useNativeDriver: true,
+        }),
+      ]),
+    ]);
+    runningAnimRef.current = anim;
+    anim.start();
+
+    return () => {
+      anim.stop();
+    };
   }, [activeIdx, slideAnim, stretchAnim]);
 
   const innerPadding = 4;
@@ -326,7 +337,6 @@ export function GlassSegmentedControl<K extends string>({
               onPress={() => {
                 if (!isActive) {
                   triggerHaptic('tick');
-                  playSoundEffect('tick');
                   onChange(opt.key);
                 }
               }}
