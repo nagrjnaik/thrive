@@ -2,7 +2,7 @@
 
 An offline-first personal habits, focus, workout, sleep, and finance tracker built with **Expo (SDK 58)**, **React Native (0.88)**, **Expo Router**, and **TypeScript**.
 
-Designed around a calm, solid-surface frosted UI (**Light** & **Dark** modes, **OLED true black** option, and 5 accent presets), a centered floating pill dock, hardware haptic feedback, synthesized chime audio, and an XP-free **5-day-per-week streak system**.
+Designed around a calm, solid-surface frosted UI (**Light** & **Dark** modes, **OLED true black** option, and 5 accent presets), a centered floating pill dock, hardware haptic feedback, synthesized chime audio, and **5-day-per-week streak system**.
 
 ---
 
