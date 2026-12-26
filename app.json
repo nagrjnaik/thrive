@@ -12,8 +12,9 @@
     },
     "android": {
       "package": "com.solotracker.app",
-      "versionCode": 5,
+      "versionCode": 6,
       "allowBackup": false,
+      "softwareKeyboardLayoutMode": "resize",
       "permissions": [
         "android.permission.health.READ_STEPS",
         "android.permission.health.READ_ACTIVE_CALORIES_BURNED",

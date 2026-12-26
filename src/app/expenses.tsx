@@ -30,11 +30,12 @@ import { useConfirm } from '@/components/ConfirmDialog';
 import { ExpenseHistoryCard } from '@/components/ExpenseHistoryCard';
 import { GlassBackdrop, GlassCard, GlassSegmentedControl } from '@/components/glass/GlassPrimitives';
 import { FloatingGlassToast } from '@/components/MilestoneBanner';
-import { ModuleArtwork } from '@/components/ModuleArtwork';
 import { MonthlyIncomeCard } from '@/components/MonthlyIncomeCard';
 import { RecurringBillModal } from '@/components/RecurringBillModal';
+import { SavingsGoalsCard } from '@/components/SavingsGoalsCard';
 import { WeeklyBudgetCard } from '@/components/WeeklyBudgetCard';
 import { YearlySpendReportModal } from '@/components/YearlySpendReportModal';
+import { sanitizeDecimalInput, useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { triggerHaptic } from '@/services/haptics';
 import { useSystemStore } from '@/store/useSystemStore';
 import { useResponsiveLayout } from '@/theme/responsive';
@@ -48,12 +49,13 @@ import {
 } from '@/theme/financeHelpers';
 import { SYSTEM_RADIUS } from '@/theme/systemTheme';
 import { FONTS } from '@/theme/typography';
-import type { ExpenseKind, RecurringBillTemplate } from '@/types/system';
+import type { ExpenseCategory, ExpenseEntry, ExpenseKind, PaymentMethod, RecurringBillTemplate } from '@/types/system';
 
 type SpendTab = 'overview' | 'spends' | 'bills' | 'wealth';
 
 export default function ExpensesScreen() {
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
   const { horizontalPadding, contentMaxWidth } = useResponsiveLayout();
   const {
     theme,
@@ -62,21 +64,29 @@ export default function ExpensesScreen() {
     expenseData,
     lastFeedback,
     logExpenseEntry,
+    updateExpenseEntry,
     deleteExpenseEntry,
+    toggleRolloverWeeklyBudget,
+    saveSavingsGoal,
+    contributeToSavingsGoal,
+    deleteSavingsGoal,
     setWeeklyBudget,
     confirmMonthlyIncome,
     dismissMonthlyIncomeReminder,
     saveRecurringBill,
     deleteRecurringBill,
     markRecurringBillPaid,
+    unmarkRecurringBillPaid,
     cycleCurrencySymbol,
   } = useSystemStore();
 
   const currentMonthKey = getMonthKey(todayKey);
   const { confirm } = useConfirm();
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);
-  const [activeTab, setActiveTab] = useState<SpendTab>('overview');
+  const [activeTab, setActiveTab] = useState<SpendTab>('spends');
   const [addModalVisible, setAddModalVisible] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<ExpenseEntry | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<ExpenseCategory | 'ALL'>('ALL');
 
   // Edit income modal
   const [incomeModalVisible, setIncomeModalVisible] = useState(false);
@@ -123,15 +133,33 @@ export default function ExpensesScreen() {
     return set;
   }, [monthEntries]);
 
+  const availableCategories = useMemo(() => {
+    const base =
+      activeTab === 'spends'
+        ? monthEntries.filter((e) => e.kind === 'expense')
+        : activeTab === 'bills'
+          ? monthEntries.filter((e) => e.kind === 'bill')
+          : activeTab === 'wealth'
+            ? monthEntries.filter((e) => e.kind === 'investment' || e.kind === 'savings')
+            : monthEntries;
+    const set = new Set<ExpenseCategory>();
+    for (const e of base) set.add(e.category);
+    return Array.from(set);
+  }, [activeTab, monthEntries]);
+
   // Moved ABOVE early return to satisfy React Rules of Hooks (fixes crash on hydration)
   const filteredEntries = useMemo(() => {
-    if (activeTab === 'spends') return monthEntries.filter((e) => e.kind === 'expense');
-    if (activeTab === 'bills') return monthEntries.filter((e) => e.kind === 'bill');
-    if (activeTab === 'wealth') {
-      return monthEntries.filter((e) => e.kind === 'investment' || e.kind === 'savings');
+    let list = monthEntries;
+    if (activeTab === 'spends') list = list.filter((e) => e.kind === 'expense');
+    else if (activeTab === 'bills') list = list.filter((e) => e.kind === 'bill');
+    else if (activeTab === 'wealth') {
+      list = list.filter((e) => e.kind === 'investment' || e.kind === 'savings');
     }
-    return monthEntries;
-  }, [activeTab, monthEntries]);
+    if (selectedCategory !== 'ALL') {
+      list = list.filter((e) => e.category === selectedCategory);
+    }
+    return list;
+  }, [activeTab, monthEntries, selectedCategory]);
 
   if (!isHydrated) {
     return (
@@ -201,10 +229,15 @@ export default function ExpensesScreen() {
               maxWidth: contentMaxWidth,
               width: '100%',
               alignSelf: 'center',
-              paddingBottom: Math.max(122, insets.bottom + 114) + 60,
+              paddingBottom:
+                keyboardHeight > 0
+                  ? keyboardHeight + 24
+                  : Math.max(122, insets.bottom + 114) + 60,
             },
           ]}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
         >
           {/* Header */}
           <View style={styles.topHeader}>
@@ -220,7 +253,6 @@ export default function ExpensesScreen() {
               </View>
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <ModuleArtwork variant="spend" />
               <Pressable
                 onPress={() => setYearlyVisible(true)}
                 style={[
@@ -326,8 +358,8 @@ export default function ExpensesScreen() {
             onChange={setActiveTab}
             style={{ marginBottom: 14 }}
             options={[
-              { key: 'overview', label: 'Month' },
               { key: 'spends', label: 'Weekly' },
+              { key: 'overview', label: 'Month' },
               { key: 'bills', label: 'Bills' },
               { key: 'wealth', label: 'Wealth' },
             ]}
@@ -346,10 +378,12 @@ export default function ExpensesScreen() {
               <WeeklyBudgetCard
                 entries={expenseData.entries}
                 weeklyBudget={expenseData.weeklyBudget}
+                rolloverEnabled={Boolean(expenseData.rolloverWeeklyBudget)}
                 currencySymbol={expenseData.currencySymbol}
                 todayKey={todayKey}
                 weekStartsOn={expenseData.weekStartsOn}
                 onEditBudget={openBudgetEditor}
+                onToggleRollover={toggleRolloverWeeklyBudget}
                 onQuickDeduct={handleQuickDeduct}
               />
             </>
@@ -359,10 +393,12 @@ export default function ExpensesScreen() {
             <WeeklyBudgetCard
               entries={expenseData.entries}
               weeklyBudget={expenseData.weeklyBudget}
+              rolloverEnabled={Boolean(expenseData.rolloverWeeklyBudget)}
               currencySymbol={expenseData.currencySymbol}
               todayKey={todayKey}
               weekStartsOn={expenseData.weekStartsOn}
               onEditBudget={openBudgetEditor}
+              onToggleRollover={toggleRolloverWeeklyBudget}
               onQuickDeduct={handleQuickDeduct}
             />
           ) : null}
@@ -420,10 +456,21 @@ export default function ExpensesScreen() {
 
                       <View style={styles.billRight}>
                         {isPaid ? (
-                          <View style={[styles.paidBadge, { backgroundColor: theme.emeraldSoft }]}>
+                          <Pressable
+                            onPress={() =>
+                              confirm({
+                                title: 'Unmark bill as paid?',
+                                message: `Remove the ${formatMonthLabel(selectedMonth)} payment entry for "${bill.name}"?`,
+                                confirmText: 'Unmark',
+                                tone: 'warning',
+                                onConfirm: () => unmarkRecurringBillPaid(bill.id, selectedMonth),
+                              })
+                            }
+                            style={[styles.paidBadge, { backgroundColor: theme.emeraldSoft }]}
+                          >
                             <Check size={12} color={theme.emerald} strokeWidth={2.8} />
                             <Text style={[styles.paidTxt, { color: theme.emerald }]}>Paid</Text>
-                          </View>
+                          </Pressable>
                         ) : (
                           <Pressable
                             onPress={() => markRecurringBillPaid(bill, todayKey)}
@@ -516,6 +563,16 @@ export default function ExpensesScreen() {
             </View>
           ) : null}
 
+          {activeTab === 'wealth' ? (
+            <SavingsGoalsCard
+              goals={expenseData.savingsGoals ?? []}
+              currencySymbol={expenseData.currencySymbol}
+              onSaveGoal={saveSavingsGoal}
+              onContribute={contributeToSavingsGoal}
+              onDeleteGoal={deleteSavingsGoal}
+            />
+          ) : null}
+
           {/* Filtered History List */}
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: theme.textSecondary, marginBottom: 10 }]}>
@@ -528,12 +585,56 @@ export default function ExpensesScreen() {
                     : 'Investments & savings log'}
             </Text>
 
+            {availableCategories.length > 1 ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 6, paddingRight: 8, marginBottom: 10 }}
+              >
+                {(['ALL', ...availableCategories] as Array<ExpenseCategory | 'ALL'>).map((cat) => {
+                  const active = selectedCategory === cat;
+                  return (
+                    <Pressable
+                      key={cat}
+                      onPress={() => {
+                        triggerHaptic('tick');
+                        setSelectedCategory(cat);
+                      }}
+                      style={{
+                        paddingHorizontal: 11,
+                        paddingVertical: 5.5,
+                        borderRadius: SYSTEM_RADIUS.pill,
+                        backgroundColor: active ? theme.cyanSoft : theme.card,
+                        borderColor: active ? theme.cyan : theme.border,
+                        borderWidth: 1,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          fontFamily: active ? FONTS.semibold : FONTS.medium,
+                          color: active ? theme.cyan : theme.textSecondary,
+                        }}
+                      >
+                        {cat === 'ALL' ? 'All' : cat}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            ) : null}
+
             {filteredEntries.length > 0 ? (
-              filteredEntries.slice(0, 30).map((entry) => (
+              filteredEntries.slice(0, 40).map((entry) => (
                 <ExpenseHistoryCard
                   key={entry.id}
                   entry={entry}
                   currencySymbol={expenseData.currencySymbol}
+                  onEdit={(item) => {
+                    triggerHaptic('tick');
+                    setEditingEntry(item);
+                    setAddModalVisible(true);
+                  }}
                   onDelete={deleteExpenseEntry}
                 />
               ))
@@ -564,9 +665,11 @@ export default function ExpensesScreen() {
         ) : null}
 
         {/* FAB */}
+        {keyboardHeight === 0 ? (
         <Pressable
           onPress={() => {
             triggerHaptic('medium');
+            setEditingEntry(null);
             setAddModalVisible(true);
           }}
           style={({ pressed }) => [
@@ -583,14 +686,32 @@ export default function ExpensesScreen() {
         >
           <Plus size={24} color="#FFFFFF" strokeWidth={2.4} />
         </Pressable>
+        ) : null}
 
         {/* Modals */}
         <AddExpenseModal
           visible={addModalVisible}
           defaultKind={defaultModalKind}
+          editingEntry={editingEntry}
           currencySymbol={expenseData.currencySymbol}
-          onClose={() => setAddModalVisible(false)}
-          onSubmit={logExpenseEntry}
+          onClose={() => {
+            setAddModalVisible(false);
+            setEditingEntry(null);
+          }}
+          onSubmit={(input: {
+            title: string;
+            amount: number;
+            kind: ExpenseKind;
+            category: ExpenseCategory;
+            tag?: string;
+            paymentMethod?: PaymentMethod;
+          }, editingId?: string) => {
+            if (editingId) {
+              updateExpenseEntry(editingId, input);
+            } else {
+              logExpenseEntry(input);
+            }
+          }}
         />
 
         <RecurringBillModal
@@ -615,16 +736,24 @@ export default function ExpensesScreen() {
           visible={incomeModalVisible}
           transparent
           animationType="fade"
+          statusBarTranslucent
           onRequestClose={() => setIncomeModalVisible(false)}
         >
           <Pressable
-            style={[styles.dialogBackdrop, { backgroundColor: theme.overlay }]}
+            style={[
+              styles.dialogBackdrop,
+              { backgroundColor: theme.overlay, paddingBottom: keyboardHeight },
+            ]}
             onPress={() => setIncomeModalVisible(false)}
           >
             <Pressable
               style={[
                 styles.dialogCard,
-                { backgroundColor: theme.glassFillStrong, borderColor: theme.glassBorder },
+                {
+                  backgroundColor: theme.glassFillStrong,
+                  borderColor: theme.glassBorder,
+                  elevation: 18,
+                },
               ]}
             >
               <Text style={[styles.dialogTitle, { color: theme.textPrimary }]}>
@@ -635,10 +764,12 @@ export default function ExpensesScreen() {
               </Text>
               <TextInput
                 value={incomeInput}
-                onChangeText={(t) => setIncomeInput(t.replace(/[^0-9.]/g, ''))}
+                onChangeText={(t) => setIncomeInput(sanitizeDecimalInput(t))}
                 placeholder={`e.g., 50000`}
                 placeholderTextColor={theme.textMuted}
                 keyboardType="decimal-pad"
+                returnKeyType="done"
+                onSubmitEditing={handleSaveIncome}
                 style={[
                   styles.dialogInput,
                   {
@@ -665,16 +796,24 @@ export default function ExpensesScreen() {
           visible={budgetModalVisible}
           transparent
           animationType="fade"
+          statusBarTranslucent
           onRequestClose={() => setBudgetModalVisible(false)}
         >
           <Pressable
-            style={[styles.dialogBackdrop, { backgroundColor: theme.overlay }]}
+            style={[
+              styles.dialogBackdrop,
+              { backgroundColor: theme.overlay, paddingBottom: keyboardHeight },
+            ]}
             onPress={() => setBudgetModalVisible(false)}
           >
             <Pressable
               style={[
                 styles.dialogCard,
-                { backgroundColor: theme.glassFillStrong, borderColor: theme.glassBorder },
+                {
+                  backgroundColor: theme.glassFillStrong,
+                  borderColor: theme.glassBorder,
+                  elevation: 18,
+                },
               ]}
             >
               <Text style={[styles.dialogTitle, { color: theme.textPrimary }]}>
@@ -685,10 +824,12 @@ export default function ExpensesScreen() {
               </Text>
               <TextInput
                 value={budgetInput}
-                onChangeText={(t) => setBudgetInput(t.replace(/[^0-9.]/g, ''))}
+                onChangeText={(t) => setBudgetInput(sanitizeDecimalInput(t))}
                 placeholder="2000"
                 placeholderTextColor={theme.textMuted}
                 keyboardType="decimal-pad"
+                returnKeyType="done"
+                onSubmitEditing={handleSaveBudget}
                 style={[
                   styles.dialogInput,
                   {

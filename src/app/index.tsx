@@ -33,6 +33,7 @@ import { QuestCard } from '@/components/QuestCard';
 import { SystemHeader } from '@/components/SystemHeader';
 import { TodoSection } from '@/components/TodoSection';
 import { UrgeSurfModal } from '@/components/UrgeSurfModal';
+import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { triggerHaptic } from '@/services/haptics';
 import { useSystemStore } from '@/store/useSystemStore';
 import { getSmartNextHabit } from '@/theme/psychologyHelpers';
@@ -45,6 +46,7 @@ type ActiveSection = 'habit' | 'anti_habit' | 'todo';
 
 export default function IndexScreen() {
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
   const { horizontalPadding, contentMaxWidth } = useResponsiveLayout();
   const {
     state,
@@ -180,11 +182,13 @@ export default function IndexScreen() {
               maxWidth: contentMaxWidth,
               width: '100%',
               alignSelf: 'center',
-              paddingBottom: dockClearance + 74,
+              paddingBottom:
+                keyboardHeight > 0 ? keyboardHeight + 28 : dockClearance + 74,
             },
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
         >
           {/* Large-Title Header */}
           <View style={styles.topHeader}>
@@ -433,7 +437,7 @@ export default function IndexScreen() {
         ) : null}
 
         {/* Translucent-Rimmed Floating Action Button */}
-        {activeTab !== 'todo' ? (
+        {activeTab !== 'todo' && keyboardHeight === 0 ? (
           <Pressable
             onPress={handleOpenCreate}
             style={({ pressed }) => [

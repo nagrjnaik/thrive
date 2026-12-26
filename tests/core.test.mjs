@@ -3,12 +3,16 @@ import { describe, it } from 'node:test';
 
 import {
   computeMonthlyBreakdown,
+  computePreviousWeekRollover,
+  computeWeeklyPace,
   computeYearlyBreakdown,
+  countNoSpendDays,
   formatMoney,
   getDayOfMonth,
   getMonthKey,
   getQuickDeductPresets,
   getWeekWindow,
+  maskMoney,
   shiftMonthKey,
 } from '../.test-build/src/theme/financeHelpers.js';
 import {
@@ -322,5 +326,21 @@ describe('Finance Helpers — Monthly, Weekly & Yearly Reports', () => {
     assert.equal(formatMoney(2000, '₹'), '₹2,000');
     assert.equal(formatMoney(-350, '₹'), '-₹350');
     assert.deepEqual(getQuickDeductPresets(2000), [50, 100, 200, 500]);
+    assert.equal(maskMoney(2000, '₹', true), '₹••••');
+    assert.equal(maskMoney(2000, '₹', false), '₹2,000');
+  });
+
+  it('computes no-spend days, weekly pace alerts, and budget rollover', () => {
+    const sample = [
+      { id: 'a', dateKey: '2026-12-01', title: 'Coffee', amount: 150, kind: 'expense', category: 'Food', createdAt: '', xpAwarded: 10, statDeltaAwarded: 1 },
+      { id: 'b', dateKey: '2026-12-03', title: 'Bill', amount: 900, kind: 'bill', category: 'Utilities', createdAt: '', xpAwarded: 10, statDeltaAwarded: 1 },
+      // Previous week relative to Friday 2026-12-25 (Mon 2026-12-14..Sun 2026-12-20)
+      { id: 'c', dateKey: '2026-12-16', title: 'Lunch', amount: 600, kind: 'expense', category: 'Food', createdAt: '', xpAwarded: 10, statDeltaAwarded: 1 },
+    ];
+    // Days 1..5 of Dec 2026: only day 1 had a discretionary expense (bill does not count)
+    assert.equal(countNoSpendDays(sample, '2026-12', '2026-12-05'), 4);
+    assert.equal(computeWeeklyPace(1600, 2000, 2).isBurningFast, true);
+    assert.equal(computeWeeklyPace(500, 2000, 3).isBurningFast, false);
+    assert.equal(computePreviousWeekRollover(sample, 2000, '2026-12-25', 'monday'), 1400);
   });
 });

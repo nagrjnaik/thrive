@@ -1,12 +1,16 @@
-import { Clock, Pencil, Zap } from 'lucide-react-native';
+import { Clock, Leaf, Pencil, Repeat, Zap } from 'lucide-react-native';
 import React, { memo, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useSystemStore } from '@/store/useSystemStore';
 import {
-  formatMoney,
+  computePreviousWeekRollover,
+  computeWeeklyPace,
+  countNoSpendDays,
+  getMonthKey,
   getQuickDeductPresets,
   getWeekWindow,
+  maskMoney,
 } from '@/theme/financeHelpers';
 import { SYSTEM_RADIUS, cardElevation } from '@/theme/systemTheme';
 import { FONTS } from '@/theme/typography';
@@ -15,24 +19,45 @@ import type { ExpenseEntry } from '@/types/system';
 interface WeeklyBudgetCardProps {
   entries: ExpenseEntry[];
   weeklyBudget: number;
+  rolloverEnabled?: boolean;
+  hideAmounts?: boolean;
   currencySymbol: string;
   todayKey: string;
   weekStartsOn: 'monday' | 'sunday';
   onEditBudget: () => void;
+  onToggleRollover?: () => void;
   onQuickDeduct: (amount: number) => void;
 }
 
 export const WeeklyBudgetCard = memo(function WeeklyBudgetCard({
   entries,
   weeklyBudget,
+  rolloverEnabled = false,
+  hideAmounts = false,
   currencySymbol,
   todayKey,
   weekStartsOn,
   onEditBudget,
+  onToggleRollover,
   onQuickDeduct,
 }: WeeklyBudgetCardProps) {
   const { theme } = useSystemStore();
+  const fmt = (n: number) => maskMoney(n, currencySymbol, hideAmounts);
   const week = useMemo(() => getWeekWindow(todayKey, weekStartsOn), [todayKey, weekStartsOn]);
+
+  const rolloverBonus = useMemo(
+    () =>
+      rolloverEnabled
+        ? computePreviousWeekRollover(entries, weeklyBudget, todayKey, weekStartsOn)
+        : 0,
+    [entries, rolloverEnabled, todayKey, weekStartsOn, weeklyBudget],
+  );
+  const effectiveBudget = weeklyBudget + rolloverBonus;
+
+  const noSpendDays = useMemo(
+    () => countNoSpendDays(entries, getMonthKey(todayKey), todayKey),
+    [entries, todayKey],
+  );
 
   const { weekSpent, dailyTotals, maxDaySpend } = useMemo(() => {
     const map: Record<string, number> = {};
@@ -45,14 +70,15 @@ export const WeeklyBudgetCard = memo(function WeeklyBudgetCard({
       }
     }
     const totals = week.dateKeys.map((k) => Math.round(map[k] ?? 0));
-    return { weekSpent: Math.round(total), dailyTotals: totals, maxDaySpend: Math.max(weeklyBudget / 4, ...totals, 1) };
-  }, [entries, week.dateKeys, weeklyBudget]);
+    return { weekSpent: Math.round(total), dailyTotals: totals, maxDaySpend: Math.max(effectiveBudget / 4, ...totals, 1) };
+  }, [effectiveBudget, entries, week.dateKeys]);
 
-  const remaining = weeklyBudget - weekSpent;
-  const pctLeft = weeklyBudget > 0 ? Math.round(Math.max(0, (remaining / weeklyBudget) * 100)) : 0;
-  const barFillPct = weeklyBudget > 0 ? Math.min(100, Math.max(0, (remaining / weeklyBudget) * 100)) : 0;
+  const remaining = effectiveBudget - weekSpent;
+  const pctLeft = effectiveBudget > 0 ? Math.round(Math.max(0, (remaining / effectiveBudget) * 100)) : 0;
+  const barFillPct = effectiveBudget > 0 ? Math.min(100, Math.max(0, (remaining / effectiveBudget) * 100)) : 0;
+  const pace = computeWeeklyPace(weekSpent, effectiveBudget, week.daysElapsedIncludingToday);
   const isOver = remaining < 0;
-  const isLow = !isOver && pctLeft <= 25;
+  const isLow = !isOver && (pctLeft <= 25 || pace.isBurningFast);
   const safePerDay = remaining > 0 ? Math.floor(remaining / Math.max(1, week.daysLeftToReset)) : 0;
   const statusColor = isOver ? theme.rose : isLow ? theme.amber : theme.emerald;
   const quickPresets = useMemo(() => getQuickDeductPresets(weeklyBudget), [weeklyBudget]);
@@ -77,24 +103,25 @@ export const WeeklyBudgetCard = memo(function WeeklyBudgetCard({
           >
             <Pencil size={9.5} color={theme.cyan} />
             <Text style={[styles.editText, { color: theme.cyan }]}>
-              {formatMoney(weeklyBudget, currencySymbol)}
+              {fmt(effectiveBudget)}
             </Text>
           </Pressable>
         </View>
 
         <View style={[styles.pctPill, { backgroundColor: `${statusColor}18` }]}>
           <Text style={[styles.pctText, { color: statusColor }]}>
-            {isOver ? 'OVER CAP' : `${pctLeft}% LEFT`}
+            {isOver ? 'OVER CAP' : pace.isBurningFast ? 'FAST PACE' : `${pctLeft}% LEFT`}
           </Text>
         </View>
       </View>
 
       <Text style={[styles.remainingVal, { color: isOver ? theme.rose : theme.textPrimary }]}>
-        {formatMoney(remaining, currencySymbol)}
+        {fmt(remaining)}
       </Text>
       <Text style={[styles.spentSub, { color: theme.textMuted }]}>
         {isOver ? 'over budget · ' : 'remaining · '}
-        {formatMoney(weekSpent, currencySymbol)} spent
+        {fmt(weekSpent)} spent
+        {rolloverBonus > 0 ? ` · incl. ${fmt(rolloverBonus)} rollover` : ''}
       </Text>
 
       <View style={[styles.track, { backgroundColor: theme.bgElevated }]}>
@@ -120,9 +147,38 @@ export const WeeklyBudgetCard = memo(function WeeklyBudgetCard({
         <View style={styles.insightItem}>
           <Zap size={12} color={theme.cyan} />
           <Text style={[styles.insightText, { color: theme.textPrimary }]}>
-            {isOver ? 'Pause spends' : `${formatMoney(safePerDay, currencySymbol)}/day`}
+            {isOver ? 'Pause spends' : `${fmt(safePerDay)}/day`}
           </Text>
         </View>
+      </View>
+
+      {/* No-Spend Days & Rollover Pill Row */}
+      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: SYSTEM_RADIUS.pill, backgroundColor: theme.emeraldSoft }}>
+          <Leaf size={11} color={theme.emerald} />
+          <Text style={{ fontSize: 10, fontFamily: FONTS.monoBold, color: theme.emerald }}>
+            {noSpendDays} NO-SPEND {noSpendDays === 1 ? 'DAY' : 'DAYS'}
+          </Text>
+        </View>
+        {onToggleRollover ? (
+          <Pressable
+            onPress={onToggleRollover}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 5,
+              paddingHorizontal: 10,
+              paddingVertical: 5,
+              borderRadius: SYSTEM_RADIUS.pill,
+              backgroundColor: rolloverEnabled ? theme.cyanSoft : theme.bgElevated,
+            }}
+          >
+            <Repeat size={10.5} color={rolloverEnabled ? theme.cyan : theme.textMuted} />
+            <Text style={{ fontSize: 10, fontFamily: FONTS.monoBold, color: rolloverEnabled ? theme.cyan : theme.textMuted }}>
+              ROLLOVER {rolloverEnabled ? 'ON' : 'OFF'}
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
 
       <View style={styles.daysRow}>

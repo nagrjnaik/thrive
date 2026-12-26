@@ -12,6 +12,7 @@ import {
 
 import { useConfirm } from '@/components/ConfirmDialog';
 import { GlassCard } from '@/components/glass/GlassPrimitives';
+import { sanitizeDecimalInput, useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { triggerHaptic } from '@/services/haptics';
 import {
   estimateCaloriesFromSteps,
@@ -32,6 +33,7 @@ export const DailyMetricsStrip = memo(function DailyMetricsStrip({
 }) {
   const { theme, healthData, sleepData, updateHealthDay, logSleep } = useSystemStore();
   const { confirm, notify } = useConfirm();
+  const keyboardHeight = useKeyboardHeight();
 
   const day = healthData.days[dateKey] ?? {
     dateKey,
@@ -228,9 +230,9 @@ export const DailyMetricsStrip = memo(function DailyMetricsStrip({
       </View>
 
       {/* Edit Modal */}
-      <Modal visible={editVisible} transparent animationType="fade" onRequestClose={() => setEditVisible(false)}>
-        <Pressable style={[styles.backdrop, { backgroundColor: theme.overlay }]} onPress={() => setEditVisible(false)}>
-          <Pressable style={[styles.modalCard, { backgroundColor: theme.glassFillStrong, borderColor: theme.glassBorder }]}>
+      <Modal visible={editVisible} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setEditVisible(false)}>
+        <Pressable style={[styles.backdrop, { backgroundColor: theme.overlay, paddingBottom: keyboardHeight }]} onPress={() => setEditVisible(false)}>
+          <Pressable style={[styles.modalCard, { backgroundColor: theme.glassFillStrong, borderColor: theme.glassBorder, elevation: 18 }]}>
             <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>
               Update steps & weight
             </Text>
@@ -241,23 +243,50 @@ export const DailyMetricsStrip = memo(function DailyMetricsStrip({
             <Text style={[styles.fieldLbl, { color: theme.textSecondary }]}>Steps</Text>
             <TextInput
               value={stepsInput}
-              onChangeText={setStepsInput}
+              onChangeText={(t) => setStepsInput(t.replace(/[^0-9]/g, ''))}
               placeholder="e.g., 8000"
               placeholderTextColor={theme.textMuted}
               keyboardType="number-pad"
+              returnKeyType="done"
+              onSubmitEditing={saveEditor}
               style={[
                 styles.input,
                 { backgroundColor: theme.glassFillInset, borderColor: theme.border, color: theme.textPrimary },
               ]}
             />
+            <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
+              {[500, 1000, 2500].map((inc) => (
+                <Pressable
+                  key={inc}
+                  onPress={() => {
+                    triggerHaptic('tick');
+                    const base = Math.max(0, Number(stepsInput) || 0);
+                    setStepsInput(String(base + inc));
+                  }}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 7,
+                    borderRadius: SYSTEM_RADIUS.pill,
+                    backgroundColor: theme.cyanSoft,
+                    alignItems: 'center',
+                  }}
+                >
+                  <Text style={{ fontSize: 11, fontFamily: FONTS.monoBold, color: theme.cyan }}>
+                    +{inc.toLocaleString()}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
 
             <Text style={[styles.fieldLbl, { color: theme.textSecondary }]}>Body weight (kg, optional)</Text>
             <TextInput
               value={weightInput}
-              onChangeText={setWeightInput}
+              onChangeText={(t) => setWeightInput(sanitizeDecimalInput(t))}
               placeholder="e.g., 72.5"
               placeholderTextColor={theme.textMuted}
               keyboardType="decimal-pad"
+              returnKeyType="done"
+              onSubmitEditing={saveEditor}
               style={[
                 styles.input,
                 { backgroundColor: theme.glassFillInset, borderColor: theme.border, color: theme.textPrimary },

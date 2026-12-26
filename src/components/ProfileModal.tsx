@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { StatRadarChart } from '@/components/StatRadarChart';
 import { StreakEmblem } from '@/components/StreakEmblem';
+import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { useSystemStore } from '@/store/useSystemStore';
 import { computeWeeklyQuota, getActiveDateSet } from '@/theme/habitHelpers';
 import { SYSTEM_RADIUS } from '@/theme/systemTheme';
@@ -27,6 +28,7 @@ interface ProfileModalProps {
 
 export function ProfileModal({ visible, onClose }: ProfileModalProps) {
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
   const {
     state,
     theme,
@@ -146,7 +148,7 @@ export function ProfileModal({ visible, onClose }: ProfileModalProps) {
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <View style={[styles.backdrop, { backgroundColor: theme.overlay }]}>
+      <View style={[styles.backdrop, { backgroundColor: theme.overlay, paddingBottom: keyboardHeight }]}>
         <Pressable style={styles.dismissArea} onPress={onClose} />
 
         <View
@@ -156,7 +158,7 @@ export function ProfileModal({ visible, onClose }: ProfileModalProps) {
               backgroundColor: theme.glassFillStrong,
               borderColor: theme.border,
               elevation: 16,
-              paddingBottom: Math.max(24, insets.bottom + 16),
+              paddingBottom: keyboardHeight > 0 ? 14 : Math.max(24, insets.bottom + 16),
             },
           ]}
         >
@@ -178,7 +180,7 @@ export function ProfileModal({ visible, onClose }: ProfileModalProps) {
             </Pressable>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollContent}>
             {/* Profile Name & Weekly Streak Summary */}
             <View style={[styles.profileCard, { backgroundColor: theme.bgElevated }]}>
               <View style={styles.profileLeft}>

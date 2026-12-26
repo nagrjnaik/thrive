@@ -18,10 +18,15 @@ const QUALITY_OPTIONS: Array<{ value: SleepQuality; label: string }> = [
 
 interface SleepLoggerCardProps {
   existingToday?: SleepLog;
+  targetHours?: number;
   onSave: (input: { durationHours: number; quality: SleepQuality; note?: string }) => void;
 }
 
-export function SleepLoggerCard({ existingToday, onSave }: SleepLoggerCardProps) {
+export function SleepLoggerCard({
+  existingToday,
+  targetHours = 8,
+  onSave,
+}: SleepLoggerCardProps) {
   const { theme } = useSystemStore();
   const [hours, setHours] = useState<number>(existingToday?.durationHours ?? 7.5);
   const [quality, setQuality] = useState<SleepQuality>(existingToday?.quality ?? 4);
@@ -55,8 +60,8 @@ export function SleepLoggerCard({ existingToday, onSave }: SleepLoggerCardProps)
         <Text style={[styles.eyebrow, { color: theme.textMuted }]}>
           {existingToday ? 'UPDATE TONIGHT' : 'LOG LAST NIGHT'}
         </Text>
-        <Text style={[styles.statusTag, { color: hours >= 7 ? theme.emerald : theme.textMuted }]}>
-          {hours >= 7 ? 'TARGET MET' : 'BELOW 7H'}
+        <Text style={[styles.statusTag, { color: hours >= targetHours ? theme.emerald : theme.textMuted }]}>
+          {hours >= targetHours ? 'TARGET MET' : `BELOW ${targetHours}H`}
         </Text>
       </View>
 
@@ -89,7 +94,7 @@ export function SleepLoggerCard({ existingToday, onSave }: SleepLoggerCardProps)
                 },
               ]}
             >
-              <Text style={[styles.quickText, { color: active ? '#FFFFFF' : theme.textSecondary }]}>
+              <Text style={[styles.quickText, { color: active ? theme.onPrimary : theme.textSecondary }]}>
                 {val}h
               </Text>
             </Pressable>
@@ -140,7 +145,7 @@ export function SleepLoggerCard({ existingToday, onSave }: SleepLoggerCardProps)
         onPress={() => onSave({ durationHours: hours, quality, note })}
         style={[styles.saveBtn, { backgroundColor: theme.cyan }]}
       >
-        <Text style={styles.saveBtnText}>
+        <Text style={[styles.saveBtnText, { color: theme.onPrimary }]}>
           {existingToday ? 'Save update' : 'Log sleep'}
         </Text>
       </Pressable>

@@ -1,4 +1,4 @@
-import { Check, Flag, Plus, Trash2 } from 'lucide-react-native';
+import { Check, Flag, Pencil, Plus, Trash2, X } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import {
   Pressable,
@@ -8,11 +8,12 @@ import {
   View,
 } from 'react-native';
 
+import { useConfirm } from '@/components/ConfirmDialog';
 import { GlassCard } from '@/components/glass/GlassPrimitives';
 import { triggerHaptic } from '@/services/haptics';
 import { useSystemStore } from '@/store/useSystemStore';
 import { LIFE_PILLARS } from '@/theme/habitHelpers';
-import { STAT_KEYS, STAT_META, SYSTEM_RADIUS, formatDisplayDate } from '@/theme/systemTheme';
+import { STAT_KEYS, STAT_META, SYSTEM_RADIUS, formatDisplayDate, shiftDateKey } from '@/theme/systemTheme';
 import { FONTS } from '@/theme/typography';
 import type { StatKey, TodoItem, TodoPriority } from '@/types/system';
 
@@ -23,10 +24,13 @@ const PRIORITIES: Array<{ key: TodoPriority; label: string }> = [
 ];
 
 export function TodoSection({ selectedDateKey }: { selectedDateKey: string }) {
-  const { theme, todos, addTodo, toggleTodo, deleteTodo } = useSystemStore();
+  const { theme, todayKey, todos, addTodo, updateTodo, toggleTodo, deleteTodo, clearCompletedTodos } = useSystemStore();
+  const { confirm } = useConfirm();
   const [title, setTitle] = useState('');
   const [priority, setPriority] = useState<TodoPriority>('medium');
   const [stat, setStat] = useState<StatKey>('DIS');
+  const [dueOffset, setDueOffset] = useState<0 | 1 | 7>(0);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [showCompleted, setShowCompleted] = useState(false);
 
   const priorityColor = (p: TodoPriority) =>
@@ -41,21 +45,51 @@ export function TodoSection({ selectedDateKey }: { selectedDateKey: string }) {
     return { pending: active, completed: done };
   }, [todos]);
 
+  const computedDueDate =
+    dueOffset === 0 ? selectedDateKey : shiftDateKey(todayKey, dueOffset);
+
+  const resetComposer = () => {
+    setTitle('');
+    setEditingId(null);
+    setDueOffset(0);
+  };
+
   const handleAdd = () => {
     const trimmed = title.trim();
     if (!trimmed) return;
-    addTodo({
-      title: trimmed,
-      priority,
-      dueDate: selectedDateKey,
-      stat,
-    });
-    setTitle('');
+    if (editingId) {
+      updateTodo(editingId, {
+        title: trimmed,
+        priority,
+        dueDate: computedDueDate,
+        stat,
+      });
+    } else {
+      addTodo({
+        title: trimmed,
+        priority,
+        dueDate: computedDueDate,
+        stat,
+      });
+    }
+    resetComposer();
+  };
+
+  const startEdit = (item: TodoItem) => {
+    triggerHaptic('tick');
+    setEditingId(item.id);
+    setTitle(item.title);
+    setPriority(item.priority);
+    setStat(item.stat);
+    if (item.dueDate === shiftDateKey(todayKey, 1)) setDueOffset(1);
+    else if (item.dueDate === shiftDateKey(todayKey, 7)) setDueOffset(7);
+    else setDueOffset(0);
   };
 
   const renderItem = (item: TodoItem) => {
     const pColor = priorityColor(item.priority);
     const statMeta = STAT_META[item.stat];
+    const isOverdue = !item.completed && Boolean(item.dueDate) && (item.dueDate ?? '') < todayKey;
 
     return (
       <Pressable
@@ -106,13 +140,26 @@ export function TodoSection({ selectedDateKey }: { selectedDateKey: string }) {
                   {LIFE_PILLARS[item.stat].shortLabel}
                 </Text>
               </View>
+              {isOverdue ? (
+                <View style={[styles.badge, { backgroundColor: theme.roseSoft }]}>
+                  <Text style={[styles.badgeText, { color: theme.rose }]}>
+                    OVERDUE
+                  </Text>
+                </View>
+              ) : null}
               {item.dueDate ? (
-                <Text style={[styles.dueText, { color: theme.textMuted }]}>
+                <Text style={[styles.dueText, { color: isOverdue ? theme.rose : theme.textMuted }]}>
                   {formatDisplayDate(item.dueDate)}
                 </Text>
               ) : null}
             </View>
           </View>
+
+          {!item.completed ? (
+            <Pressable onPress={() => startEdit(item)} hitSlop={8} style={styles.delBtn}>
+              <Pencil size={13.5} color={theme.textMuted} />
+            </Pressable>
+          ) : null}
 
           <Pressable
             onPress={() => {
@@ -141,13 +188,22 @@ export function TodoSection({ selectedDateKey }: { selectedDateKey: string }) {
           <TextInput
             value={title}
             onChangeText={setTitle}
-            placeholder="Add a one-off task…"
+            placeholder={editingId ? 'Update task…' : 'Add a one-off task…'}
             placeholderTextColor={theme.textMuted}
             style={[styles.input, { color: theme.textPrimary }]}
             maxLength={80}
             returnKeyType="done"
             onSubmitEditing={handleAdd}
           />
+          {editingId ? (
+            <Pressable
+              onPress={resetComposer}
+              hitSlop={6}
+              style={[styles.addBtn, { backgroundColor: theme.bgElevated }]}
+            >
+              <X size={16} color={theme.textMuted} />
+            </Pressable>
+          ) : null}
           <Pressable
             onPress={handleAdd}
             disabled={!title.trim()}
@@ -159,15 +215,48 @@ export function TodoSection({ selectedDateKey }: { selectedDateKey: string }) {
               },
             ]}
           >
-            <Plus
-              size={18}
-              color={title.trim() ? '#FFFFFF' : theme.textMuted}
-              strokeWidth={2.6}
-            />
+            {editingId ? (
+              <Check size={17} color={title.trim() ? theme.onPrimary : theme.textMuted} strokeWidth={2.6} />
+            ) : (
+              <Plus
+                size={18}
+                color={title.trim() ? theme.onPrimary : theme.textMuted}
+                strokeWidth={2.6}
+              />
+            )}
           </Pressable>
         </View>
 
         <View style={styles.controlsRow}>
+          <View style={styles.chipGroup}>
+            {(
+              [
+                { offset: 0, label: 'Today' },
+                { offset: 1, label: 'Tomorrow' },
+                { offset: 7, label: '+7d' },
+              ] as const
+            ).map((d) => {
+              const active = dueOffset === d.offset;
+              return (
+                <Pressable
+                  key={d.offset}
+                  onPress={() => {
+                    triggerHaptic('tick');
+                    setDueOffset(d.offset);
+                  }}
+                  style={[
+                    styles.miniChip,
+                    { backgroundColor: active ? theme.cyanSoft : theme.glassFillInset },
+                  ]}
+                >
+                  <Text style={[styles.miniChipText, { color: active ? theme.cyan : theme.textMuted }]}>
+                    {d.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
           <View style={styles.chipGroup}>
             {PRIORITIES.map((p) => {
               const active = priority === p.key;
@@ -233,17 +322,37 @@ export function TodoSection({ selectedDateKey }: { selectedDateKey: string }) {
 
       {completed.length > 0 ? (
         <View style={styles.completedWrap}>
-          <Pressable
-            onPress={() => {
-              triggerHaptic('tick');
-              setShowCompleted((s) => !s);
-            }}
-            style={styles.completedHeader}
-          >
-            <Text style={[styles.completedLabel, { color: theme.textMuted }]}>
-              {showCompleted ? 'Hide' : 'Show'} completed ({completed.length})
-            </Text>
-          </Pressable>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Pressable
+              onPress={() => {
+                triggerHaptic('tick');
+                setShowCompleted((s) => !s);
+              }}
+              style={styles.completedHeader}
+            >
+              <Text style={[styles.completedLabel, { color: theme.textMuted }]}>
+                {showCompleted ? 'Hide' : 'Show'} completed ({completed.length})
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                triggerHaptic('warning');
+                confirm({
+                  title: 'Clear completed tasks?',
+                  message: `Remove ${completed.length} finished ${completed.length === 1 ? 'task' : 'tasks'} from your list?`,
+                  confirmText: 'Clear',
+                  tone: 'destructive',
+                  onConfirm: clearCompletedTodos,
+                });
+              }}
+              hitSlop={6}
+              style={{ paddingVertical: 6, paddingHorizontal: 10, borderRadius: 999, backgroundColor: theme.roseSoft }}
+            >
+              <Text style={{ fontSize: 10.5, fontFamily: FONTS.semibold, color: theme.rose }}>
+                Clear done
+              </Text>
+            </Pressable>
+          </View>
           {showCompleted ? completed.map(renderItem) : null}
         </View>
       ) : null}

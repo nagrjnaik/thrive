@@ -258,26 +258,26 @@ function buildLightPalette(accent: ThemeAccent = 'blue'): ThemePalette {
   };
 }
 
-function buildDarkPalette(accent: ThemeAccent = 'blue'): ThemePalette {
+function buildDarkPalette(accent: ThemeAccent = 'blue', oledBlack = false): ThemePalette {
   const preset = getAccentPreset(accent);
   return {
     mode: 'dark',
     accent: preset.key,
-    bg: '#080B12', // Deep iOS Midnight Obsidian
-    bgElevated: '#1F2636',
-    card: '#141925', // 100% solid elevated obsidian card — ZERO bleed-through
-    cardElevated: '#1C2333',
-    cardPressed: '#252E42',
+    bg: oledBlack ? '#000000' : '#080B12', // Pure AMOLED true black or Midnight Obsidian
+    bgElevated: oledBlack ? '#151922' : '#1F2636',
+    card: oledBlack ? '#0C0F16' : '#141925', // 100% solid elevated card — ZERO bleed-through
+    cardElevated: oledBlack ? '#141822' : '#1C2333',
+    cardPressed: oledBlack ? '#1C2230' : '#252E42',
 
-    glassFill: '#141925',
-    glassFillStrong: '#161C2A',
-    glassFillInset: '#1E2535',
-    glassBorder: 'rgba(255, 255, 255, 0.14)',
-    glassSpecular: 'rgba(255, 255, 255, 0.11)',
+    glassFill: oledBlack ? '#0C0F16' : '#141925',
+    glassFillStrong: oledBlack ? '#10141D' : '#161C2A',
+    glassFillInset: oledBlack ? '#151A24' : '#1E2535',
+    glassBorder: oledBlack ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.14)',
+    glassSpecular: oledBlack ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.11)',
     glassSpecularFade: 'rgba(255, 255, 255, 0.0)',
-    glassOrbA: preset.darkOrbA,
-    glassOrbB: preset.darkOrbB,
-    glassOrbC: 'rgba(42, 185, 138, 0.12)',
+    glassOrbA: oledBlack ? 'rgba(0, 0, 0, 0)' : preset.darkOrbA,
+    glassOrbB: oledBlack ? 'rgba(0, 0, 0, 0)' : preset.darkOrbB,
+    glassOrbC: oledBlack ? 'rgba(0, 0, 0, 0)' : 'rgba(42, 185, 138, 0.12)',
     glassBlurTint: 'dark',
 
     border: 'rgba(255, 255, 255, 0.10)',
@@ -302,14 +302,14 @@ function buildDarkPalette(accent: ThemeAccent = 'blue'): ThemePalette {
     textSecondary: '#A2AEC0',
     textMuted: '#6D7A8E',
     onPrimary: '#08101C',
-    overlay: 'rgba(2, 4, 10, 0.78)',
-    tabBarBg: '#141925',
+    overlay: oledBlack ? 'rgba(0, 0, 0, 0.86)' : 'rgba(2, 4, 10, 0.78)',
+    tabBarBg: oledBlack ? '#0C0F16' : '#141925',
 
     primaryGradient: preset.darkGradient,
-    heroGradient: ['#1B2234', '#131826'],
-    cardGradient: ['#171D2B', '#131825'],
+    heroGradient: oledBlack ? ['#111622', '#0B0E16'] : ['#1B2234', '#131826'],
+    cardGradient: oledBlack ? ['#0E121A', '#0A0D14'] : ['#171D2B', '#131825'],
     fabGradient: preset.darkGradient,
-    pageGradient: ['#080B12', '#0D1220'],
+    pageGradient: oledBlack ? ['#000000', '#04060A'] : ['#080B12', '#0D1220'],
     mascotTop: preset.darkMascotTop,
     heroBorder: preset.darkHeroBorder,
   };
@@ -318,8 +318,14 @@ function buildDarkPalette(accent: ThemeAccent = 'blue'): ThemePalette {
 export const LIGHT_PALETTE: ThemePalette = buildLightPalette('blue');
 export const DARK_PALETTE: ThemePalette = buildDarkPalette('blue');
 
-export function getPalette(mode: ThemeMode, accent: ThemeAccent = 'blue'): ThemePalette {
-  return mode === 'dark' ? buildDarkPalette(accent) : buildLightPalette(accent);
+export function getPalette(
+  mode: ThemeMode,
+  accent: ThemeAccent = 'blue',
+  oledBlack = false,
+): ThemePalette {
+  return mode === 'dark'
+    ? buildDarkPalette(accent, oledBlack)
+    : buildLightPalette(accent);
 }
 
 export const SYSTEM_COLORS = LIGHT_PALETTE;

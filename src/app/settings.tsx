@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Info,
   Minus,
+  Moon,
   Plus,
   RotateCcw,
   UserRound,
@@ -73,6 +74,7 @@ function SettingsScreenContent() {
     ritualsData,
     setThemeMode,
     setThemeAccent,
+    toggleOledBlack,
     setWeeklyQuotaDays,
     toggleHaptics,
     toggleSounds,
@@ -213,6 +215,8 @@ function SettingsScreenContent() {
             },
           ]}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
         >
           {/* Header */}
           <View style={styles.header}>
@@ -335,6 +339,28 @@ function SettingsScreenContent() {
                 })}
               </View>
             ) : null}
+
+            <View style={[styles.divider, { backgroundColor: theme.borderSubtle }]} />
+
+            {/* OLED True Black Dark Mode */}
+            <View style={styles.switchRow}>
+              <View style={styles.rowLeft}>
+                <Moon size={16} color={theme.textSecondary} />
+                <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>
+                  OLED true black
+                </Text>
+              </View>
+              <Switch
+                value={Boolean(settingsData.oledBlack && settingsData.themeMode === 'dark')}
+                onValueChange={toggleOledBlack}
+                trackColor={{ false: switchTrackOff, true: switchTrackOn }}
+                thumbColor={
+                  settingsData.oledBlack && settingsData.themeMode === 'dark'
+                    ? theme.cyan
+                    : switchThumbOff
+                }
+              />
+            </View>
 
             <View style={[styles.divider, { backgroundColor: theme.borderSubtle }]} />
 

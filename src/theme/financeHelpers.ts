@@ -304,3 +304,97 @@ export function getQuickDeductPresets(weeklyBudget: number): number[] {
   if (weeklyBudget <= 10000) return [100, 250, 500, 1000];
   return [250, 500, 1000, 2000];
 }
+
+/**
+ * Counts how many days in the given month (up through todayKey) had zero
+ * discretionary 'expense' entries.
+ */
+export function countNoSpendDays(
+  entries: ExpenseEntry[],
+  monthKey: string,
+  todayKey: string,
+): number {
+  const [y, m] = monthKey.split('-').map(Number);
+  if (!y || !m) return 0;
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const isCurrentMonth = getMonthKey(todayKey) === monthKey;
+  const maxDay = isCurrentMonth
+    ? Math.min(daysInMonth, getDayOfMonth(todayKey))
+    : todayKey < `${monthKey}-01`
+      ? 0
+      : daysInMonth;
+
+  if (maxDay <= 0) return 0;
+
+  const spendDays = new Set<string>();
+  for (const e of entries) {
+    if (e.kind === 'expense' && getMonthKey(e.dateKey) === monthKey) {
+      spendDays.add(e.dateKey);
+    }
+  }
+
+  let noSpend = 0;
+  for (let d = 1; d <= maxDay; d++) {
+    const key = `${monthKey}-${String(d).padStart(2, '0')}`;
+    if (!spendDays.has(key)) noSpend += 1;
+  }
+  return noSpend;
+}
+
+/**
+ * Detects whether the user is burning through their weekly budget ahead of
+ * the elapsed week pace.
+ */
+export function computeWeeklyPace(
+  weekSpent: number,
+  effectiveBudget: number,
+  daysElapsed: number,
+): { isBurningFast: boolean; pctUsed: number; expectedPct: number } {
+  if (effectiveBudget <= 0) {
+    return { isBurningFast: false, pctUsed: 0, expectedPct: 0 };
+  }
+  const pctUsed = Math.round((weekSpent / effectiveBudget) * 100);
+  const expectedPct = Math.round((Math.min(7, Math.max(1, daysElapsed)) / 7) * 100);
+  const isBurningFast =
+    pctUsed < 100 &&
+    ((pctUsed >= 75 && daysElapsed <= 4) || pctUsed - expectedPct >= 25);
+  return { isBurningFast, pctUsed, expectedPct };
+}
+
+/**
+ * Computes unused positive budget from the immediately preceding week.
+ * Returns 0 if the previous week overspent or had no allowance.
+ */
+export function computePreviousWeekRollover(
+  entries: ExpenseEntry[],
+  weeklyBudget: number,
+  todayKey: string,
+  weekStartsOn: 'monday' | 'sunday' = 'monday',
+): number {
+  if (weeklyBudget <= 0) return 0;
+  const current = getWeekWindow(todayKey, weekStartsOn);
+  const [y, m, d] = current.startKey.split('-').map(Number);
+  const prevEnd = new Date(y, (m || 1) - 1, (d || 1) - 1);
+  const prevWindow = getWeekWindow(getLocalDateKey(prevEnd), weekStartsOn);
+  const prevSet = new Set(prevWindow.dateKeys);
+
+  let prevSpent = 0;
+  let hasAnyHistory = false;
+  for (const e of entries) {
+    if (e.dateKey < current.startKey) hasAnyHistory = true;
+    if (e.kind === 'expense' && prevSet.has(e.dateKey)) {
+      prevSpent += e.amount;
+    }
+  }
+  if (!hasAnyHistory) return 0;
+  return Math.max(0, Math.round(weeklyBudget - prevSpent));
+}
+
+export function maskMoney(
+  amount: number,
+  symbol: string,
+  hidden: boolean,
+): string {
+  if (hidden) return `${symbol}••••`;
+  return formatMoney(amount, symbol);
+}

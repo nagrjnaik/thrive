@@ -14,12 +14,14 @@ import { ModuleArtwork } from '@/components/ModuleArtwork';
 import { SleepHistoryCard } from '@/components/SleepHistoryCard';
 import { SleepLoggerCard } from '@/components/SleepLoggerCard';
 import { SleepSummaryCard } from '@/components/SleepSummaryCard';
+import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { useSystemStore } from '@/store/useSystemStore';
 import { useResponsiveLayout } from '@/theme/responsive';
 import { FONTS } from '@/theme/typography';
 
 export default function SleepScreen() {
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
   const { horizontalPadding, contentMaxWidth } = useResponsiveLayout();
   const {
     theme,
@@ -61,11 +63,13 @@ export default function SleepScreen() {
               maxWidth: contentMaxWidth,
               width: '100%',
               alignSelf: 'center',
-              paddingBottom: dockClearance + 32,
+              paddingBottom:
+                keyboardHeight > 0 ? keyboardHeight + 32 : dockClearance + 32,
             },
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
         >
           <View style={styles.topHeader}>
             <View>
@@ -91,6 +95,7 @@ export default function SleepScreen() {
 
           <SleepLoggerCard
             existingToday={todayLog}
+            targetHours={sleepData.targetHours}
             onSave={(input) => logSleep({ ...input, dateKey: todayKey })}
           />
 

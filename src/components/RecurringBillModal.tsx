@@ -1,10 +1,9 @@
 import { X } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import {
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -12,6 +11,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { sanitizeDecimalInput, useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { useSystemStore } from '@/store/useSystemStore';
 import { SYSTEM_RADIUS } from '@/theme/systemTheme';
 import { FONTS } from '@/theme/typography';
@@ -34,6 +34,7 @@ export function RecurringBillModal({
 }: RecurringBillModalProps) {
   const { theme } = useSystemStore();
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
 
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
@@ -74,9 +75,11 @@ export function RecurringBillModal({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView
-        style={[styles.backdrop, { backgroundColor: theme.overlay }]}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      <View
+        style={[
+          styles.backdrop,
+          { backgroundColor: theme.overlay, paddingBottom: keyboardHeight },
+        ]}
       >
         <Pressable style={styles.dismiss} onPress={onClose} />
         <View
@@ -85,12 +88,13 @@ export function RecurringBillModal({
             {
               backgroundColor: theme.glassFillStrong,
               borderColor: theme.glassBorder,
-              paddingBottom: Math.max(22, insets.bottom + 14),
+              paddingBottom: keyboardHeight > 0 ? 14 : Math.max(22, insets.bottom + 14),
             },
           ]}
         >
           <View style={[styles.handle, { backgroundColor: theme.borderStrong }]} />
 
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={styles.headerRow}>
             <Text style={[styles.title, { color: theme.textPrimary }]}>
               {editingBill ? 'Edit recurring bill' : 'New recurring bill'}
@@ -120,7 +124,7 @@ export function RecurringBillModal({
               </Text>
               <TextInput
                 value={amount}
-                onChangeText={(t) => setAmount(t.replace(/[^0-9.]/g, ''))}
+                onChangeText={(t) => setAmount(sanitizeDecimalInput(t))}
                 placeholder="1000"
                 placeholderTextColor={theme.textMuted}
                 keyboardType="decimal-pad"
@@ -160,8 +164,9 @@ export function RecurringBillModal({
               {editingBill ? 'Save changes' : 'Save bill'}
             </Text>
           </Pressable>
+          </ScrollView>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }

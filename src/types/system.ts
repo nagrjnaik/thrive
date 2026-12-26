@@ -317,6 +317,16 @@ export interface RecurringBillTemplate {
   dueDay: number;
 }
 
+export type PaymentMethod = 'UPI' | 'Card' | 'Cash' | 'Bank';
+
+export interface SavingsGoal {
+  id: string;
+  title: string;
+  targetAmount: number;
+  savedAmount: number;
+  createdAt: string;
+}
+
 export interface ExpenseEntry {
   id: string;
   /** Local timezone YYYY-MM-DD key. */
@@ -327,6 +337,8 @@ export interface ExpenseEntry {
   category: ExpenseCategory;
   /** Optional custom short tag (great for Bills like "Electricity", "Wi-Fi"). */
   tag?: string;
+  /** Optional payment source for cash/UPI/card tracking. */
+  paymentMethod?: PaymentMethod;
   /** Optional link to recurringBillTemplate id when marked paid. */
   recurringBillId?: string;
   createdAt: string;
@@ -340,6 +352,10 @@ export interface ExpenseExtensionData {
   dailyBudget: number;
   /** Custom weekly spending allowance (e.g. 2000). */
   weeklyBudget: number;
+  /** Carry unused positive balance from last week into this week's allowance. */
+  rolloverWeeklyBudget?: boolean;
+  /** User-created financial / savings target goals. */
+  savingsGoals?: SavingsGoal[];
   /** Expected monthly income for 1st-of-month reminder & quick-log. */
   monthlyIncome: number;
   /** Actual confirmed monthly income keyed by YYYY-MM. */
@@ -371,6 +387,8 @@ export interface CloudSyncMeta {
 export interface SettingsExtensionData {
   themeMode: ThemeMode;
   accentColor?: ThemeAccent;
+  /** Pure #000000 AMOLED canvas when Dark mode is enabled. */
+  oledBlack?: boolean;
   /** Weekly active-day quota for streak (default: 5 days/week). */
   weeklyQuotaDays?: number;
   hapticsEnabled: boolean;

@@ -1,9 +1,7 @@
 import { Minus, Plus, Trash2, X } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import {
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,6 +11,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { useSystemStore } from '@/store/useSystemStore';
 import { SYSTEM_RADIUS } from '@/theme/systemTheme';
 import { FONTS } from '@/theme/typography';
@@ -38,6 +37,7 @@ export function WorkoutTemplateModal({
 }: WorkoutTemplateModalProps) {
   const { theme, workoutData } = useSystemStore();
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
 
   const [title, setTitle] = useState('');
   const [focus, setFocus] = useState('');
@@ -117,9 +117,11 @@ export function WorkoutTemplateModal({
       onRequestClose={onClose}
       statusBarTranslucent
     >
-      <KeyboardAvoidingView
-        style={[styles.backdrop, { backgroundColor: theme.overlay }]}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      <View
+        style={[
+          styles.backdrop,
+          { backgroundColor: theme.overlay, paddingBottom: keyboardHeight },
+        ]}
       >
         <Pressable style={styles.dismiss} onPress={onClose} />
 
@@ -129,7 +131,7 @@ export function WorkoutTemplateModal({
             {
               backgroundColor: theme.glassFillStrong,
               borderColor: theme.glassBorder,
-              paddingBottom: Math.max(22, insets.bottom + 14),
+              paddingBottom: keyboardHeight > 0 ? 14 : Math.max(22, insets.bottom + 14),
             },
           ]}
         >
@@ -448,7 +450,7 @@ export function WorkoutTemplateModal({
             </Text>
           </Pressable>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }

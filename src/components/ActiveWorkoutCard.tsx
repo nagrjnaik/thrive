@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useConfirm } from '@/components/ConfirmDialog';
+import { sanitizeDecimalInput } from '@/hooks/useKeyboardHeight';
 import { triggerHaptic } from '@/services/haptics';
 import { playSoundEffect } from '@/services/soundEffects';
 import { useSystemStore } from '@/store/useSystemStore';
@@ -49,16 +50,19 @@ export function ActiveWorkoutCard({
 }: ActiveWorkoutCardProps) {
   const { theme, workoutData, cycleSetType } = useSystemStore();
   const { confirm } = useConfirm();
+  const [weightDrafts, setWeightDrafts] = useState<Record<string, string>>({});
   const completedSets = countCompletedSets(session);
   const statMeta = STAT_META[session.stat];
 
-  // Auto Rest Timer — play sound outside React updater to avoid StrictMode double-fire
+  // Auto Rest Timer — wall-clock end timestamp keeps countdown accurate across app background/lock
   const defaultRest = workoutData.defaultRestSeconds ?? 90;
   const [restSecondsLeft, setRestSecondsLeft] = useState<number>(0);
+  const restEndRef = useRef<number | null>(null);
   const prevRestRef = useRef<number>(0);
 
   useEffect(() => {
-    if (prevRestRef.current > 0 && restSecondsLeft === 0) {
+    if (prevRestRef.current > 0 && restSecondsLeft === 0 && restEndRef.current !== null) {
+      restEndRef.current = null;
       triggerHaptic('celebrate');
       playSoundEffect('timer');
     }
@@ -68,11 +72,29 @@ export function ActiveWorkoutCard({
   const restActive = restSecondsLeft > 0;
   useEffect(() => {
     if (!restActive) return;
+    if (!restEndRef.current) {
+      restEndRef.current = Date.now() + restSecondsLeft * 1000;
+    }
     const t = setInterval(() => {
-      setRestSecondsLeft((prev) => Math.max(0, prev - 1));
-    }, 1000);
+      const remaining = Math.max(
+        0,
+        Math.ceil(((restEndRef.current ?? Date.now()) - Date.now()) / 1000),
+      );
+      setRestSecondsLeft(remaining);
+    }, 350);
     return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restActive]);
+
+  const adjustRest = (deltaSec: number) => {
+    const baseEnd = restEndRef.current ?? Date.now() + restSecondsLeft * 1000;
+    const now = Date.now();
+    const nextEnd = Math.min(now + 600 * 1000, Math.max(now, baseEnd + deltaSec * 1000));
+    restEndRef.current = nextEnd > now ? nextEnd : null;
+    const nextLeft = Math.max(0, Math.ceil((nextEnd - now) / 1000));
+    if (nextLeft === 0) prevRestRef.current = 0;
+    setRestSecondsLeft(nextLeft);
+  };
 
   const setTypeStyle = (t: SetType) => {
     switch (t) {
@@ -91,6 +113,7 @@ export function ActiveWorkoutCard({
   const handleToggleWithRest = (exerciseId: string, setId: string, currentlyCompleted: boolean) => {
     onToggleSet(exerciseId, setId);
     if (!currentlyCompleted) {
+      restEndRef.current = Date.now() + defaultRest * 1000;
       setRestSecondsLeft(defaultRest);
     }
   };
@@ -128,21 +151,22 @@ export function ActiveWorkoutCard({
           </View>
           <View style={styles.restActions}>
             <Pressable
-              onPress={() => setRestSecondsLeft((s) => Math.max(0, s - 15))}
+              onPress={() => adjustRest(-15)}
               style={[styles.restBtn, { backgroundColor: theme.bgElevated }]}
             >
               <Minus size={12} color={theme.textSecondary} />
               <Text style={[styles.restBtnTxt, { color: theme.textSecondary }]}>15s</Text>
             </Pressable>
             <Pressable
-              onPress={() => setRestSecondsLeft((s) => Math.min(600, s + 15))}
+              onPress={() => adjustRest(30)}
               style={[styles.restBtn, { backgroundColor: theme.bgElevated }]}
             >
               <Plus size={12} color={theme.textSecondary} />
-              <Text style={[styles.restBtnTxt, { color: theme.textSecondary }]}>15s</Text>
+              <Text style={[styles.restBtnTxt, { color: theme.textSecondary }]}>30s</Text>
             </Pressable>
             <Pressable
               onPress={() => {
+                restEndRef.current = null;
                 prevRestRef.current = 0;
                 setRestSecondsLeft(0);
               }}
@@ -239,12 +263,30 @@ export function ActiveWorkoutCard({
                       { backgroundColor: theme.bgElevated, borderColor: theme.border, color: theme.textPrimary },
                     ]}
                     keyboardType="decimal-pad"
-                    value={set.weight === 0 ? '' : String(set.weight)}
+                    value={
+                      weightDrafts[set.id] !== undefined
+                        ? weightDrafts[set.id]
+                        : set.weight === 0
+                          ? ''
+                          : String(set.weight)
+                    }
                     placeholder="0"
                     placeholderTextColor={theme.textMuted}
                     onChangeText={(txt) => {
-                      const parsed = Number(txt.replace(/[^0-9.]/g, ''));
-                      onUpdateSet(exercise.id, set.id, { weight: Number.isFinite(parsed) ? parsed : 0 });
+                      const clean = sanitizeDecimalInput(txt);
+                      setWeightDrafts((prev) => ({ ...prev, [set.id]: clean }));
+                      const parsed = Number(clean);
+                      onUpdateSet(exercise.id, set.id, {
+                        weight: clean === '' || clean === '.' ? 0 : Number.isFinite(parsed) ? parsed : 0,
+                      });
+                    }}
+                    onBlur={() => {
+                      setWeightDrafts((prev) => {
+                        if (!(set.id in prev)) return prev;
+                        const next = { ...prev };
+                        delete next[set.id];
+                        return next;
+                      });
                     }}
                   />
                   <TextInput

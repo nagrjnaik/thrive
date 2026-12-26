@@ -9,7 +9,6 @@ import {
 } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import {
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -21,6 +20,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { triggerHaptic } from '@/services/haptics';
 import { useSystemStore } from '@/store/useSystemStore';
 import { LIFE_PILLARS } from '@/theme/habitHelpers';
@@ -53,6 +53,7 @@ export function AddQuestModal({
 }: AddQuestModalProps) {
   const { theme } = useSystemStore();
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
   const [kind, setKind] = useState<QuestKind>(defaultKind);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -132,10 +133,10 @@ export function AddQuestModal({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView style={[styles.backdrop, { backgroundColor: theme.overlay }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={[styles.backdrop, { backgroundColor: theme.overlay, paddingBottom: keyboardHeight }]}>
         <Pressable style={styles.dismissArea} onPress={onClose} />
 
-        <View style={[styles.sheet, { backgroundColor: theme.glassFillStrong, borderColor: theme.border, elevation: 16, paddingBottom: Math.max(22, insets.bottom + 14) }]}>
+        <View style={[styles.sheet, { backgroundColor: theme.glassFillStrong, borderColor: theme.border, elevation: 16, paddingBottom: keyboardHeight > 0 ? 14 : Math.max(22, insets.bottom + 14) }]}>
           {Platform.OS === 'ios' ? (
             <BlurView intensity={60} tint={theme.glassBlurTint} style={StyleSheet.absoluteFill} />
           ) : null}
@@ -364,12 +365,12 @@ export function AddQuestModal({
             disabled={!canSubmit}
             style={[styles.submitBtn, { backgroundColor: theme.cyan, opacity: canSubmit ? 1 : 0.38 }]}
           >
-            <Text style={[styles.submitText, { color: '#FFFFFF' }]}>
+            <Text style={[styles.submitText, { color: theme.onPrimary }]}>
               {isEditing ? 'Save changes' : kind === 'habit' ? 'Add habit' : 'Add restraint'}
             </Text>
           </Pressable>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }

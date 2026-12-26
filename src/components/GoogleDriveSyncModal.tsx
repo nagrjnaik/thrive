@@ -28,6 +28,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useConfirm } from '@/components/ConfirmDialog';
+import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import {
   exportBackupFileToShareSheet,
   getFreshDriveAccessToken,
@@ -62,6 +63,7 @@ export function GoogleDriveSyncModal({
   onClose,
 }: GoogleDriveSyncModalProps) {
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
   const {
     state,
     theme,
@@ -335,7 +337,7 @@ export function GoogleDriveSyncModal({
       onRequestClose={onClose}
       statusBarTranslucent
     >
-      <View style={[styles.backdrop, { backgroundColor: theme.overlay }]}>
+      <View style={[styles.backdrop, { backgroundColor: theme.overlay, paddingBottom: keyboardHeight }]}>
         <Pressable style={styles.dismiss} onPress={onClose} />
 
         <View
@@ -345,7 +347,7 @@ export function GoogleDriveSyncModal({
               backgroundColor: theme.glassFillStrong,
               borderColor: theme.border,
               elevation: 16,
-              paddingBottom: Math.max(24, insets.bottom + 16),
+              paddingBottom: keyboardHeight > 0 ? 14 : Math.max(24, insets.bottom + 16),
             },
           ]}
         >
@@ -367,7 +369,7 @@ export function GoogleDriveSyncModal({
             </Pressable>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             {/* Status Card */}
             <View
               style={[

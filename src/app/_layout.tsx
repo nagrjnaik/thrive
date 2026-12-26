@@ -38,6 +38,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ConfirmProvider } from '@/components/ConfirmDialog';
 import { LaunchSplash } from '@/components/LaunchSplash';
+import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { triggerHaptic } from '@/services/haptics';
 import { SystemProvider, useSystemStore } from '@/store/useSystemStore';
 import { FONTS } from '@/theme/typography';
@@ -71,6 +72,7 @@ const TAB_ORDER = new Set(['index', 'workout', 'study', 'sleep', 'expenses', 'se
  */
 function FloatingDockTabBar({ state, emitter, navigateToTab, navigation, insets }: any) {
   const { theme } = useSystemStore();
+  const keyboardHeight = useKeyboardHeight();
   const bottomOffset = Math.max(10, (insets?.bottom ?? 0) + 8);
   const [innerWidth, setInnerWidth] = useState(0);
 
@@ -159,6 +161,10 @@ function FloatingDockTabBar({ state, emitter, navigateToTab, navigation, insets 
     inputRange: [0, 1],
     outputRange: [1, 0.91],
   });
+
+  if (keyboardHeight > 0) {
+    return null;
+  }
 
   return (
     <View

@@ -30,6 +30,15 @@ export function FocusTimerCard({ onLogSession }: FocusTimerCardProps) {
   const [category, setCategory] = useState<StudyCategory>('Deep Work');
   const endTimeRef = useRef<number | null>(null);
   const completedRef = useRef<boolean>(false);
+  const subjectRef = useRef<string>(subject);
+  const categoryRef = useRef<StudyCategory>(category);
+  const onLogSessionRef = useRef(onLogSession);
+
+  useEffect(() => {
+    subjectRef.current = subject;
+    categoryRef.current = category;
+    onLogSessionRef.current = onLogSession;
+  }, [category, onLogSession, subject]);
 
   useEffect(() => {
     if (!isRunning) {
@@ -50,7 +59,12 @@ export function FocusTimerCard({ onLogSession }: FocusTimerCardProps) {
         clearInterval(timer);
         setIsRunning(false);
         endTimeRef.current = null;
-        onLogSession({ subject: subject.trim() || category, category, durationMinutes });
+        const cat = categoryRef.current;
+        onLogSessionRef.current({
+          subject: subjectRef.current.trim() || cat,
+          category: cat,
+          durationMinutes,
+        });
         setSubject('');
         setSecondsLeft(durationMinutes * 60);
       }
@@ -58,7 +72,7 @@ export function FocusTimerCard({ onLogSession }: FocusTimerCardProps) {
 
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [category, durationMinutes, isRunning, onLogSession, subject]);
+  }, [durationMinutes, isRunning]);
 
   const totalSeconds = durationMinutes * 60;
   const elapsedFraction = totalSeconds > 0 ? Math.min(1, Math.max(0, 1 - secondsLeft / totalSeconds)) : 0;
@@ -207,9 +221,9 @@ export function FocusTimerCard({ onLogSession }: FocusTimerCardProps) {
           {isRunning ? (
             <Pause size={16} color={theme.bg} strokeWidth={2.4} />
           ) : (
-            <Play size={15} color="#FFFFFF" fill="#FFFFFF" />
+            <Play size={15} color={theme.onPrimary} fill={theme.onPrimary} />
           )}
-          <Text style={[styles.primaryBtnText, { color: isRunning ? theme.bg : '#FFFFFF' }]}>
+          <Text style={[styles.primaryBtnText, { color: isRunning ? theme.bg : theme.onPrimary }]}>
             {isRunning ? 'Pause' : 'Start session'}
           </Text>
         </Pressable>
@@ -218,12 +232,15 @@ export function FocusTimerCard({ onLogSession }: FocusTimerCardProps) {
           onPress={() => {
             setIsRunning(false);
             endTimeRef.current = null;
-            onLogSession({ subject: subject.trim() || category, category, durationMinutes });
+            const elapsedSec = Math.max(0, durationMinutes * 60 - secondsLeft);
+            const loggedMins =
+              elapsedSec >= 60 ? Math.max(1, Math.round(elapsedSec / 60)) : durationMinutes;
+            onLogSession({ subject: subject.trim() || category, category, durationMinutes: loggedMins });
             setSubject('');
             setSecondsLeft(durationMinutes * 60);
           }}
           style={[styles.sideBtn, { backgroundColor: theme.emeraldSoft }]}
-          accessibilityLabel="Quick log session"
+          accessibilityLabel="Log session"
         >
           <Check size={18} color={theme.emerald} strokeWidth={2.5} />
         </Pressable>

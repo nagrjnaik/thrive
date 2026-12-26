@@ -1,13 +1,13 @@
 import { Sparkles } from 'lucide-react-native';
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { Animated, StyleSheet, Text, View } from 'react-native';
 
 import { useSystemStore } from '@/store/useSystemStore';
 import { SYSTEM_RADIUS, cardElevation } from '@/theme/systemTheme';
 import { FONTS } from '@/theme/typography';
 
 /**
- * Floating iOS Dynamic Island–style glass toast banner.
+ * Floating glass toast pill.
  * Appears crisply above the tab dock without blocking interaction.
  */
 export function FloatingGlassToast({
@@ -21,22 +21,21 @@ export function FloatingGlassToast({
 }) {
   const { theme } = useSystemStore();
   const anim = useRef(new Animated.Value(0)).current;
+  const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
 
   useEffect(() => {
+    activeAnimRef.current?.stop();
     anim.setValue(0);
-    Animated.spring(anim, {
+    const enter = Animated.spring(anim, {
       toValue: 1,
       tension: 180,
       friction: 15,
       useNativeDriver: true,
-    }).start();
+    });
+    activeAnimRef.current = enter;
+    enter.start();
     return () => {
-      Animated.timing(anim, {
-        toValue: 0,
-        duration: 140,
-        easing: Easing.in(Easing.cubic),
-        useNativeDriver: true,
-      }).start();
+      enter.stop();
     };
   }, [anim, label]);
 

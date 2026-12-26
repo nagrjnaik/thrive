@@ -9,8 +9,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useSystemStore } from '@/store/useSystemStore';
 import {
-  formatMoney,
   formatMonthLabel,
+  maskMoney,
   type MonthlyBreakdown,
 } from '@/theme/financeHelpers';
 import { SYSTEM_RADIUS, cardElevation } from '@/theme/systemTheme';
@@ -20,6 +20,7 @@ interface MonthlyIncomeCardProps {
   monthKey: string;
   currencySymbol: string;
   breakdown: MonthlyBreakdown;
+  hideAmounts?: boolean;
   onShiftMonth: (delta: number) => void;
   onEditIncome: () => void;
 }
@@ -28,10 +29,12 @@ export const MonthlyIncomeCard = memo(function MonthlyIncomeCard({
   monthKey,
   currencySymbol,
   breakdown,
+  hideAmounts = false,
   onShiftMonth,
   onEditIncome,
 }: MonthlyIncomeCardProps) {
   const { theme } = useSystemStore();
+  const fmt = (n: number) => maskMoney(n, currencySymbol, hideAmounts);
   const {
     income,
     hasExplicitIncome,
@@ -97,7 +100,7 @@ export const MonthlyIncomeCard = memo(function MonthlyIncomeCard({
             </Pressable>
           </View>
           <Text style={[styles.incomeVal, { color: theme.textPrimary }]}>
-            {formatMoney(income, currencySymbol)}
+            {fmt(income)}
           </Text>
         </View>
 
@@ -111,7 +114,7 @@ export const MonthlyIncomeCard = memo(function MonthlyIncomeCard({
               { color: isNegative ? theme.rose : theme.emerald },
             ]}
           >
-            {formatMoney(remaining, currencySymbol)}
+            {fmt(remaining)}
           </Text>
         </View>
       </View>
@@ -132,7 +135,7 @@ export const MonthlyIncomeCard = memo(function MonthlyIncomeCard({
             <Text style={[styles.cellLbl, { color: theme.textMuted }]}>Spends</Text>
           </View>
           <Text style={[styles.cellVal, { color: theme.textPrimary }]}>
-            {formatMoney(spends, currencySymbol)}
+            {fmt(spends)}
           </Text>
         </View>
 
@@ -142,7 +145,7 @@ export const MonthlyIncomeCard = memo(function MonthlyIncomeCard({
             <Text style={[styles.cellLbl, { color: theme.textMuted }]}>Bills</Text>
           </View>
           <Text style={[styles.cellVal, { color: theme.textPrimary }]}>
-            {formatMoney(bills, currencySymbol)}
+            {fmt(bills)}
           </Text>
         </View>
       </View>
@@ -154,7 +157,7 @@ export const MonthlyIncomeCard = memo(function MonthlyIncomeCard({
             <Text style={[styles.cellLbl, { color: theme.textMuted }]}>Invested</Text>
           </View>
           <Text style={[styles.cellVal, { color: theme.textPrimary }]}>
-            {formatMoney(investments, currencySymbol)}
+            {fmt(investments)}
           </Text>
         </View>
 
@@ -164,7 +167,7 @@ export const MonthlyIncomeCard = memo(function MonthlyIncomeCard({
             <Text style={[styles.cellLbl, { color: theme.textMuted }]}>Saved</Text>
           </View>
           <Text style={[styles.cellVal, { color: theme.textPrimary }]}>
-            {formatMoney(savings, currencySymbol)}
+            {fmt(savings)}
           </Text>
         </View>
       </View>

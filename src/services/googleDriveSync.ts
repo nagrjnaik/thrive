@@ -63,7 +63,10 @@ function sanitizeJsonValue(value: unknown, depth = 0): unknown {
 export function validateBackupState(raw: unknown): PlayerState | null {
   if (!isPlainObject(raw)) return null;
 
-  if (typeof raw.totalXp !== 'number' || !Number.isFinite(raw.totalXp) || raw.totalXp < 0) {
+  if (
+    raw.totalXp !== undefined &&
+    (typeof raw.totalXp !== 'number' || !Number.isFinite(raw.totalXp) || raw.totalXp < 0)
+  ) {
     return null;
   }
   if (!isPlainObject(raw.stats)) return null;
@@ -89,6 +92,27 @@ export function validateBackupState(raw: unknown): PlayerState | null {
   }
 
   const sanitized = sanitizeJsonValue(raw) as PlayerState;
+  if (typeof sanitized.totalXp !== 'number') {
+    sanitized.totalXp = 0;
+  }
+  if (sanitized.extensions?.expenses && isPlainObject(sanitized.extensions.expenses)) {
+    const exp = sanitized.extensions.expenses as Record<string, unknown>;
+    if (Array.isArray(exp.savingsGoals)) {
+      exp.savingsGoals = exp.savingsGoals.filter(
+        (g): g is Record<string, unknown> =>
+          isPlainObject(g) &&
+          typeof g.id === 'string' &&
+          typeof g.title === 'string' &&
+          g.title.trim().length > 0 &&
+          typeof g.targetAmount === 'number' &&
+          Number.isFinite(g.targetAmount) &&
+          g.targetAmount > 0 &&
+          typeof g.savedAmount === 'number' &&
+          Number.isFinite(g.savedAmount) &&
+          g.savedAmount >= 0,
+      );
+    }
+  }
   return sanitized;
 }
 

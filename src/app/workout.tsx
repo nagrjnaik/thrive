@@ -21,6 +21,7 @@ import { ModuleArtwork } from '@/components/ModuleArtwork';
 import { WorkoutHistoryCard } from '@/components/WorkoutHistoryCard';
 import { WorkoutSummaryCard } from '@/components/WorkoutSummaryCard';
 import { WorkoutTemplateModal } from '@/components/WorkoutTemplateModal';
+import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { triggerHaptic } from '@/services/haptics';
 import { useSystemStore } from '@/store/useSystemStore';
 import { LIFE_PILLARS } from '@/theme/habitHelpers';
@@ -31,6 +32,7 @@ import type { WorkoutTemplate } from '@/types/system';
 
 export default function WorkoutScreen() {
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
   const { horizontalPadding, contentMaxWidth } = useResponsiveLayout();
   const {
     theme,
@@ -110,11 +112,13 @@ export default function WorkoutScreen() {
               maxWidth: contentMaxWidth,
               width: '100%',
               alignSelf: 'center',
-              paddingBottom: dockClearance + 32,
+              paddingBottom:
+                keyboardHeight > 0 ? keyboardHeight + 32 : dockClearance + 32,
             },
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
         >
           <View style={styles.topHeader}>
             <View>

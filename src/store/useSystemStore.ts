@@ -51,12 +51,14 @@ import type {
   LevelUpEvent,
   MoodKey,
   MuscleGroup,
+  PaymentMethod,
   PlayerState,
   Quest,
   QuestLogEntry,
   QuestStatus,
   RecurringBillTemplate,
   RitualsExtensionData,
+  SavingsGoal,
   SetType,
   SettingsExtensionData,
   SleepExtensionData,
@@ -179,6 +181,7 @@ const CURRENCY_CYCLE = ['₹', '$', '€', '£'];
 function readExpenseData(state: PlayerState): ExpenseExtensionData {
   const raw = state.extensions?.expenses as Partial<ExpenseExtensionData> | undefined;
   return {
+    ...raw,
     entries: Array.isArray(raw?.entries) ? raw.entries : [],
     dailyBudget:
       typeof raw?.dailyBudget === 'number' && raw.dailyBudget >= 1
@@ -201,6 +204,8 @@ function readExpenseData(state: PlayerState): ExpenseExtensionData {
         ? raw.dismissedIncomeReminderMonth
         : undefined,
     recurringBills: Array.isArray(raw?.recurringBills) ? raw.recurringBills : [],
+    rolloverWeeklyBudget: Boolean(raw?.rolloverWeeklyBudget),
+    savingsGoals: Array.isArray(raw?.savingsGoals) ? raw.savingsGoals : [],
     currencySymbol:
       typeof raw?.currencySymbol === 'string' && raw.currencySymbol.trim()
         ? raw.currencySymbol
@@ -221,8 +226,10 @@ function readSettingsData(state: PlayerState): SettingsExtensionData {
       ? Math.round(raw.weeklyQuotaDays)
       : 5;
   return {
+    ...raw,
     themeMode: raw?.themeMode === 'dark' ? 'dark' : 'light',
     accentColor,
+    oledBlack: Boolean(raw?.oledBlack),
     weeklyQuotaDays,
     hapticsEnabled: raw?.hapticsEnabled !== false,
     soundsEnabled: raw?.soundsEnabled !== false,
@@ -494,10 +501,26 @@ interface SystemContextValue {
     kind: ExpenseKind;
     category: ExpenseCategory;
     tag?: string;
+    paymentMethod?: PaymentMethod;
     recurringBillId?: string;
     dateKey?: string;
   }) => void;
+  updateExpenseEntry: (
+    entryId: string,
+    input: {
+      title: string;
+      amount: number;
+      kind: ExpenseKind;
+      category: ExpenseCategory;
+      tag?: string;
+      paymentMethod?: PaymentMethod;
+    },
+  ) => void;
   deleteExpenseEntry: (entryId: string) => void;
+  toggleRolloverWeeklyBudget: () => void;
+  saveSavingsGoal: (goal: { id?: string; title: string; targetAmount: number; savedAmount?: number }) => void;
+  contributeToSavingsGoal: (goalId: string, delta: number) => void;
+  deleteSavingsGoal: (goalId: string) => void;
   setExpenseDailyBudget: (amount: number) => void;
   setWeeklyBudget: (amount: number) => void;
   confirmMonthlyIncome: (monthKey: string, amount: number) => void;
@@ -505,6 +528,7 @@ interface SystemContextValue {
   saveRecurringBill: (bill: Omit<RecurringBillTemplate, 'id'> & { id?: string }) => void;
   deleteRecurringBill: (billId: string) => void;
   markRecurringBillPaid: (bill: RecurringBillTemplate, dateKey?: string) => void;
+  unmarkRecurringBillPaid: (billId: string, monthKey: string) => void;
   setWeekStartsOn: (start: 'monday' | 'sunday') => void;
   cycleCurrencySymbol: () => void;
 
@@ -513,6 +537,7 @@ interface SystemContextValue {
   theme: ThemePalette;
   setThemeMode: (mode: ThemeMode) => void;
   setThemeAccent: (accent: ThemeAccent) => void;
+  toggleOledBlack: () => void;
   setWeeklyQuotaDays: (days: number) => void;
   setCloudSyncMeta: (meta: CloudSyncMeta | undefined) => void;
   importBackupState: (backup: PlayerState) => Promise<void>;
@@ -522,8 +547,10 @@ interface SystemContextValue {
   // One-Off To-Do Tasks
   todos: TodoItem[];
   addTodo: (input: CreateTodoInput) => void;
+  updateTodo: (todoId: string, patch: Partial<Pick<TodoItem, 'title' | 'priority' | 'dueDate' | 'stat'>>) => void;
   toggleTodo: (todoId: string, dateKey?: string) => void;
   deleteTodo: (todoId: string) => void;
+  clearCompletedTodos: () => void;
 
   // Daily Body & Activity Tracker (Health Connect / Manual)
   healthData: HealthExtensionData;
@@ -575,6 +602,14 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
     },
     [],
   );
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) {
+        clearTimeout(feedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -781,11 +816,11 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
 
       if (isUndoing) {
         triggerHaptic('light');
-        emitFeedback(`-${quest.xpReward} XP · Undone`, 'neutral');
+        emitFeedback('Unchecked', 'neutral');
       } else {
         triggerHaptic('success');
         playSoundEffect('complete');
-        emitFeedback(`+${quest.xpReward} XP · +${getStatDeltaForXp(quest.xpReward)} ${quest.stat}`, 'positive');
+        emitFeedback('Habit done', 'positive');
       }
     },
     [applyQuestTransition, emitFeedback, state.dailyLogs, state.quests, todayKey],
@@ -814,7 +849,7 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
 
       triggerHaptic('success');
       playSoundEffect('timer');
-      emitFeedback(`+${quest.xpReward} XP · Timer done`, 'positive');
+      emitFeedback('Timer done', 'positive');
     },
     [applyQuestTransition, emitFeedback, state.dailyLogs, state.quests, todayKey],
   );
@@ -892,10 +927,10 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
       if (!wasDone && nowDone) {
         triggerHaptic('success');
         playSoundEffect('complete');
-        emitFeedback(`+${quest.xpReward} XP · Goal reached`, 'positive');
+        emitFeedback('Goal reached', 'positive');
       } else if (wasDone && !nowDone) {
         triggerHaptic('light');
-        emitFeedback(`-${quest.xpReward} XP · Updated`, 'neutral');
+        emitFeedback('Progress updated', 'neutral');
       } else {
         triggerHaptic('light');
       }
@@ -939,11 +974,11 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
       } else if (target === 'avoided') {
         triggerHaptic('success');
         playSoundEffect('complete');
-        emitFeedback(`+${quest.xpReward} XP · Restraint held`, 'positive');
+        emitFeedback('Avoided · nice control', 'positive');
       } else {
         triggerHaptic('warning');
         playSoundEffect('slip');
-        emitFeedback(`-${penalty} XP · Slip logged`, 'negative');
+        emitFeedback('Slip logged', 'negative');
       }
     },
     [applyQuestTransition, emitFeedback, state.dailyLogs, state.quests, todayKey],
@@ -1047,7 +1082,7 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
         quests: prev.quests.filter((q) => q.id !== questId),
       }));
       triggerHaptic('light');
-      emitFeedback('Removed from System', 'neutral');
+      emitFeedback('Removed', 'neutral');
     },
     [emitFeedback],
   );
@@ -1069,7 +1104,7 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore write failure on reset
     }
-    emitFeedback('System reset', 'neutral');
+    emitFeedback('All data reset', 'neutral');
   }, [emitFeedback]);
 
   // -------------------------------------------------------------------------
@@ -1453,7 +1488,7 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
 
     triggerHaptic('success');
     playSoundEffect('levelup');
-    emitFeedback(`+${awardedXp} XP · +${statDelta} ${awardedStat}`, 'positive');
+    emitFeedback('Workout logged', 'positive');
   }, [emitFeedback, state, updateWorkoutExtension]);
 
   const discardActiveWorkout = useCallback(() => {
@@ -1620,7 +1655,7 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
 
       triggerHaptic('success');
       playSoundEffect('complete');
-      emitFeedback(`+${xpAwarded} XP · ${minutes}m logged`, 'positive');
+      emitFeedback(`${minutes}m focus logged`, 'positive');
     },
     [emitFeedback, todayKey],
   );
@@ -1741,7 +1776,7 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
 
       triggerHaptic('success');
       playSoundEffect('complete');
-      emitFeedback(`+${xpAwarded} XP · ${hours}h sleep logged`, 'positive');
+      emitFeedback(`${hours}h sleep logged`, 'positive');
     },
     [emitFeedback, todayKey],
   );
@@ -1803,6 +1838,7 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
       kind: ExpenseKind;
       category: ExpenseCategory;
       tag?: string;
+      paymentMethod?: PaymentMethod;
       recurringBillId?: string;
       dateKey?: string;
     }) => {
@@ -1818,6 +1854,7 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
         kind: input.kind,
         category: input.category,
         tag: input.tag?.trim() || undefined,
+        paymentMethod: input.paymentMethod,
         recurringBillId: input.recurringBillId,
         createdAt: new Date().toISOString(),
         xpAwarded,
@@ -1852,9 +1889,166 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
         savings: 'Savings logged',
         bill: 'Bill paid',
       };
-      emitFeedback(`+${xpAwarded} XP · ${labelMap[input.kind]}`, 'positive');
+      emitFeedback(labelMap[input.kind], 'positive');
     },
     [emitFeedback, todayKey],
+  );
+
+  const updateExpenseEntry = useCallback(
+    (
+      entryId: string,
+      input: {
+        title: string;
+        amount: number;
+        kind: ExpenseKind;
+        category: ExpenseCategory;
+        tag?: string;
+        paymentMethod?: PaymentMethod;
+      },
+    ) => {
+      const safeAmount = Math.max(0.01, Math.round(input.amount * 100) / 100);
+      setState((prev) => {
+        const current = readExpenseData(prev);
+        return {
+          ...prev,
+          extensions: {
+            ...(prev.extensions ?? {}),
+            expenses: {
+              ...current,
+              entries: current.entries.map((e) =>
+                e.id === entryId
+                  ? {
+                      ...e,
+                      title: input.title.trim() || input.category,
+                      amount: safeAmount,
+                      kind: input.kind,
+                      category: input.category,
+                      tag: input.tag?.trim() || undefined,
+                      paymentMethod: input.paymentMethod,
+                    }
+                  : e,
+              ),
+            } as unknown as Record<string, unknown>,
+          },
+        };
+      });
+      triggerHaptic('light');
+      emitFeedback('Entry updated', 'positive');
+    },
+    [emitFeedback],
+  );
+
+  const toggleRolloverWeeklyBudget = useCallback(() => {
+    setState((prev) => {
+      const current = readExpenseData(prev);
+      return {
+        ...prev,
+        extensions: {
+          ...(prev.extensions ?? {}),
+          expenses: {
+            ...current,
+            rolloverWeeklyBudget: !current.rolloverWeeklyBudget,
+          } as unknown as Record<string, unknown>,
+        },
+      };
+    });
+    triggerHaptic('tick');
+  }, []);
+
+  const saveSavingsGoal = useCallback(
+    (input: { id?: string; title: string; targetAmount: number; savedAmount?: number }) => {
+      const trimmed = input.title.trim();
+      const target = Math.max(1, Math.round(input.targetAmount));
+      if (!trimmed) return;
+      setState((prev) => {
+        const current = readExpenseData(prev);
+        const existingGoals = current.savingsGoals ?? [];
+        const nextGoals: SavingsGoal[] = input.id
+          ? existingGoals.map((g) =>
+              g.id === input.id
+                ? {
+                    ...g,
+                    title: trimmed,
+                    targetAmount: target,
+                    savedAmount:
+                      input.savedAmount !== undefined
+                        ? Math.max(0, Math.round(input.savedAmount))
+                        : g.savedAmount,
+                  }
+                : g,
+            )
+          : [
+              {
+                id: makeId('goal'),
+                title: trimmed,
+                targetAmount: target,
+                savedAmount: Math.max(0, Math.round(input.savedAmount ?? 0)),
+                createdAt: new Date().toISOString(),
+              },
+              ...existingGoals,
+            ];
+        return {
+          ...prev,
+          extensions: {
+            ...(prev.extensions ?? {}),
+            expenses: {
+              ...current,
+              savingsGoals: nextGoals,
+            } as unknown as Record<string, unknown>,
+          },
+        };
+      });
+      triggerHaptic('success');
+      emitFeedback(input.id ? 'Goal updated' : 'Goal added', 'positive');
+    },
+    [emitFeedback],
+  );
+
+  const contributeToSavingsGoal = useCallback(
+    (goalId: string, delta: number) => {
+      setState((prev) => {
+        const current = readExpenseData(prev);
+        const nextGoals = (current.savingsGoals ?? []).map((g) =>
+          g.id === goalId
+            ? { ...g, savedAmount: Math.max(0, Math.round(g.savedAmount + delta)) }
+            : g,
+        );
+        return {
+          ...prev,
+          extensions: {
+            ...(prev.extensions ?? {}),
+            expenses: {
+              ...current,
+              savingsGoals: nextGoals,
+            } as unknown as Record<string, unknown>,
+          },
+        };
+      });
+      triggerHaptic(delta >= 0 ? 'success' : 'light');
+      emitFeedback(delta >= 0 ? 'Progress added' : 'Goal adjusted', 'positive');
+    },
+    [emitFeedback],
+  );
+
+  const deleteSavingsGoal = useCallback(
+    (goalId: string) => {
+      setState((prev) => {
+        const current = readExpenseData(prev);
+        return {
+          ...prev,
+          extensions: {
+            ...(prev.extensions ?? {}),
+            expenses: {
+              ...current,
+              savingsGoals: (current.savingsGoals ?? []).filter((g) => g.id !== goalId),
+            } as unknown as Record<string, unknown>,
+          },
+        };
+      });
+      triggerHaptic('light');
+      emitFeedback('Goal removed', 'neutral');
+    },
+    [emitFeedback],
   );
 
   const deleteExpenseEntry = useCallback(
@@ -2060,6 +2254,36 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const unmarkRecurringBillPaid = useCallback(
+    (billId: string, monthKey: string) => {
+      setState((prev) => {
+        const current = readExpenseData(prev);
+        const remaining = current.entries.filter(
+          (e) =>
+            !(
+              e.kind === 'bill' &&
+              e.recurringBillId === billId &&
+              e.dateKey.startsWith(monthKey)
+            ),
+        );
+        if (remaining.length === current.entries.length) return prev;
+        return {
+          ...prev,
+          extensions: {
+            ...(prev.extensions ?? {}),
+            expenses: {
+              ...current,
+              entries: remaining,
+            } as unknown as Record<string, unknown>,
+          },
+        };
+      });
+      triggerHaptic('light');
+      emitFeedback('Bill unmarked', 'neutral');
+    },
+    [emitFeedback],
+  );
+
   const cycleCurrencySymbol = useCallback(() => {
     setState((prev) => {
       const current = readExpenseData(prev);
@@ -2111,6 +2335,26 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
       };
     });
     triggerHaptic('light');
+  }, []);
+
+  const toggleOledBlack = useCallback(() => {
+    setState((prev) => {
+      const current = readSettingsData(prev);
+      const nextOled = !current.oledBlack;
+      return {
+        ...prev,
+        extensions: {
+          ...(prev.extensions ?? {}),
+          settings: {
+            ...current,
+            oledBlack: nextOled,
+            // Turning OLED on naturally ensures dark mode is active
+            themeMode: nextOled ? 'dark' : current.themeMode,
+          } as unknown as Record<string, unknown>,
+        },
+      };
+    });
+    triggerHaptic('tick');
   }, []);
 
   const setWeeklyQuotaDays = useCallback((days: number) => {
@@ -2352,10 +2596,10 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
       if (becameDone) {
         triggerHaptic('success');
         playSoundEffect('complete');
-        emitFeedback(`+${xpDiff} XP · Task done`, 'positive');
+        emitFeedback('Task done', 'positive');
       } else {
         triggerHaptic('light');
-        emitFeedback(`${xpDiff} XP · Task reopened`, 'neutral');
+        emitFeedback('Task reopened', 'neutral');
       }
     },
     [emitFeedback, state, todayKey],
@@ -2375,6 +2619,46 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
     },
     [emitFeedback],
   );
+
+  const updateTodo = useCallback(
+    (
+      todoId: string,
+      patch: Partial<Pick<TodoItem, 'title' | 'priority' | 'dueDate' | 'stat'>>,
+    ) => {
+      setState((prev) => ({
+        ...prev,
+        extensions: {
+          ...(prev.extensions ?? {}),
+          todos: readTodos(prev).map((t) =>
+            t.id === todoId
+              ? {
+                  ...t,
+                  title: patch.title !== undefined ? patch.title.trim() || t.title : t.title,
+                  priority: patch.priority ?? t.priority,
+                  dueDate: patch.dueDate !== undefined ? patch.dueDate : t.dueDate,
+                  stat: patch.stat ?? t.stat,
+                }
+              : t,
+          ) as unknown as Record<string, unknown>,
+        },
+      }));
+      triggerHaptic('light');
+      emitFeedback('Task updated', 'positive');
+    },
+    [emitFeedback],
+  );
+
+  const clearCompletedTodos = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      extensions: {
+        ...(prev.extensions ?? {}),
+        todos: readTodos(prev).filter((t) => !t.completed) as unknown as Record<string, unknown>,
+      },
+    }));
+    triggerHaptic('light');
+    emitFeedback('Completed tasks cleared', 'neutral');
+  }, [emitFeedback]);
 
   // -------------------------------------------------------------------------
   // Daily Body & Activity Metrics actions
@@ -2656,8 +2940,13 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
   );
 
   const theme = useMemo(
-    () => getPalette(settingsData.themeMode, settingsData.accentColor ?? 'blue'),
-    [settingsData.accentColor, settingsData.themeMode],
+    () =>
+      getPalette(
+        settingsData.themeMode,
+        settingsData.accentColor ?? 'blue',
+        Boolean(settingsData.oledBlack),
+      ),
+    [settingsData.accentColor, settingsData.oledBlack, settingsData.themeMode],
   );
 
   const todaySpent = useMemo(() => {
@@ -2725,7 +3014,12 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
       expenseData,
       todaySpent,
       logExpenseEntry,
+      updateExpenseEntry,
       deleteExpenseEntry,
+      toggleRolloverWeeklyBudget,
+      saveSavingsGoal,
+      contributeToSavingsGoal,
+      deleteSavingsGoal,
       setExpenseDailyBudget,
       setWeeklyBudget,
       confirmMonthlyIncome,
@@ -2733,12 +3027,14 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
       saveRecurringBill,
       deleteRecurringBill,
       markRecurringBillPaid,
+      unmarkRecurringBillPaid,
       setWeekStartsOn,
       cycleCurrencySymbol,
       settingsData,
       theme,
       setThemeMode,
       setThemeAccent,
+      toggleOledBlack,
       setWeeklyQuotaDays,
       setCloudSyncMeta,
       importBackupState,
@@ -2746,8 +3042,10 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
       toggleSounds,
       todos,
       addTodo,
+      updateTodo,
       toggleTodo,
       deleteTodo,
+      clearCompletedTodos,
       healthData,
       todayHealth,
       updateHealthDay,
@@ -2812,7 +3110,12 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
       expenseData,
       todaySpent,
       logExpenseEntry,
+      updateExpenseEntry,
       deleteExpenseEntry,
+      toggleRolloverWeeklyBudget,
+      saveSavingsGoal,
+      contributeToSavingsGoal,
+      deleteSavingsGoal,
       setExpenseDailyBudget,
       setWeeklyBudget,
       confirmMonthlyIncome,
@@ -2820,12 +3123,14 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
       saveRecurringBill,
       deleteRecurringBill,
       markRecurringBillPaid,
+      unmarkRecurringBillPaid,
       setWeekStartsOn,
       cycleCurrencySymbol,
       settingsData,
       theme,
       setThemeMode,
       setThemeAccent,
+      toggleOledBlack,
       setWeeklyQuotaDays,
       setCloudSyncMeta,
       importBackupState,
@@ -2833,8 +3138,10 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
       toggleSounds,
       todos,
       addTodo,
+      updateTodo,
       toggleTodo,
       deleteTodo,
+      clearCompletedTodos,
       healthData,
       todayHealth,
       updateHealthDay,

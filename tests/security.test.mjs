@@ -32,4 +32,24 @@ describe('Backup Security Validation', () => {
       null,
     );
   });
+
+  it('defaults omitted totalXp to 0 and sanitizes savingsGoals', () => {
+    const cleaned = validateBackupState({
+      stats: { STR: 0, INT: 0, VIT: 0, DIS: 0, FIN: 0 },
+      quests: [],
+      dailyLogs: {},
+      extensions: {
+        expenses: {
+          savingsGoals: [
+            { id: 'g1', title: 'Trip', targetAmount: 20000, savedAmount: 5000, createdAt: '' },
+            { id: 'bad', title: '', targetAmount: -10, savedAmount: 0 },
+          ],
+        },
+      },
+    });
+    assert.ok(cleaned);
+    assert.equal(cleaned.totalXp, 0);
+    assert.equal(cleaned.extensions.expenses.savingsGoals.length, 1);
+    assert.equal(cleaned.extensions.expenses.savingsGoals[0].id, 'g1');
+  });
 });

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useConfirm } from '@/components/ConfirmDialog';
 import { useSystemStore } from '@/store/useSystemStore';
+import { maskMoney } from '@/theme/financeHelpers';
 import { SYSTEM_RADIUS, formatDisplayDate } from '@/theme/systemTheme';
 import { FONTS } from '@/theme/typography';
 import type { ExpenseEntry, ExpenseKind } from '@/types/system';
@@ -11,6 +12,8 @@ import type { ExpenseEntry, ExpenseKind } from '@/types/system';
 interface ExpenseHistoryCardProps {
   entry: ExpenseEntry;
   currencySymbol: string;
+  hideAmounts?: boolean;
+  onEdit?: (entry: ExpenseEntry) => void;
   onDelete: (entryId: string) => void;
 }
 
@@ -25,6 +28,8 @@ const KIND_LABELS: Record<ExpenseKind, string> = {
 export const ExpenseHistoryCard = memo(function ExpenseHistoryCard({
   entry,
   currencySymbol,
+  hideAmounts = false,
+  onEdit,
   onDelete,
 }: ExpenseHistoryCardProps) {
   const { theme } = useSystemStore();
@@ -53,7 +58,18 @@ export const ExpenseHistoryCard = memo(function ExpenseHistoryCard({
   };
 
   return (
-    <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
+    <Pressable
+      onPress={onEdit ? () => onEdit(entry) : undefined}
+      disabled={!onEdit}
+      style={({ pressed }) => [
+        styles.card,
+        {
+          backgroundColor: theme.card,
+          borderColor: theme.border,
+          opacity: pressed ? 0.85 : 1,
+        },
+      ]}
+    >
       <View style={styles.leftCol}>
         <Text style={[styles.title, { color: theme.textPrimary }]} numberOfLines={1}>
           {entry.title}
@@ -64,6 +80,13 @@ export const ExpenseHistoryCard = memo(function ExpenseHistoryCard({
               {KIND_LABELS[entry.kind]}
             </Text>
           </View>
+          {entry.paymentMethod ? (
+            <View style={[styles.tagPill, { backgroundColor: theme.bgElevated }]}>
+              <Text style={[styles.tagText, { color: theme.textSecondary }]}>
+                {entry.paymentMethod}
+              </Text>
+            </View>
+          ) : null}
           {entry.tag ? (
             <View style={[styles.tagPill, { backgroundColor: theme.bgElevated }]}>
               <Tag size={9} color={theme.textSecondary} />
@@ -80,15 +103,15 @@ export const ExpenseHistoryCard = memo(function ExpenseHistoryCard({
 
       <View style={styles.rightCol}>
         <Text style={[styles.amountText, { color: isPositive ? theme.emerald : c.fg }]}>
-          {isPositive ? '+' : '-'}
-          {currencySymbol}
-          {entry.amount.toLocaleString()}
+          {hideAmounts
+            ? `${currencySymbol}••••`
+            : `${isPositive ? '+' : '-'}${maskMoney(entry.amount, currencySymbol, false)}`}
         </Text>
         <Pressable onPress={handleConfirmDelete} hitSlop={8} style={styles.deleteBtn}>
           <Trash2 size={14} color={theme.textMuted} />
         </Pressable>
       </View>
-    </View>
+    </Pressable>
   );
 });
 

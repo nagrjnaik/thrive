@@ -1,9 +1,7 @@
 import { Tag, X } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import {
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,10 +11,13 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { sanitizeDecimalInput, useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { useSystemStore } from '@/store/useSystemStore';
 import { SYSTEM_RADIUS } from '@/theme/systemTheme';
 import { FONTS } from '@/theme/typography';
-import type { ExpenseCategory, ExpenseKind } from '@/types/system';
+import type { ExpenseCategory, ExpenseEntry, ExpenseKind, PaymentMethod } from '@/types/system';
+
+const PAYMENT_METHODS: PaymentMethod[] = ['UPI', 'Card', 'Cash', 'Bank'];
 
 const KIND_TABS: Array<{ key: ExpenseKind; label: string }> = [
   { key: 'expense', label: 'Spend' },
@@ -37,6 +38,7 @@ const CATEGORIES_BY_KIND: Record<ExpenseKind, ExpenseCategory[]> = {
 interface AddExpenseModalProps {
   visible: boolean;
   defaultKind?: ExpenseKind;
+  editingEntry?: ExpenseEntry | null;
   currencySymbol: string;
   onClose: () => void;
   onSubmit: (input: {
@@ -45,34 +47,48 @@ interface AddExpenseModalProps {
     kind: ExpenseKind;
     category: ExpenseCategory;
     tag?: string;
-  }) => void;
+    paymentMethod?: PaymentMethod;
+  }, editingId?: string) => void;
 }
 
 export function AddExpenseModal({
   visible,
   defaultKind = 'expense',
+  editingEntry = null,
   currencySymbol,
   onClose,
   onSubmit,
 }: AddExpenseModalProps) {
   const { theme } = useSystemStore();
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
 
   const [kind, setKind] = useState<ExpenseKind>(defaultKind);
   const [title, setTitle] = useState('');
   const [tag, setTag] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | undefined>(undefined);
   const [amountText, setAmountText] = useState('');
   const [category, setCategory] = useState<ExpenseCategory>(CATEGORIES_BY_KIND[defaultKind][0]);
 
   useEffect(() => {
     if (visible) {
-      setKind(defaultKind);
-      setTitle('');
-      setTag('');
-      setAmountText('');
-      setCategory(CATEGORIES_BY_KIND[defaultKind][0]);
+      if (editingEntry) {
+        setKind(editingEntry.kind);
+        setTitle(editingEntry.title);
+        setTag(editingEntry.tag ?? '');
+        setPaymentMethod(editingEntry.paymentMethod);
+        setAmountText(String(editingEntry.amount));
+        setCategory(editingEntry.category);
+      } else {
+        setKind(defaultKind);
+        setTitle('');
+        setTag('');
+        setPaymentMethod(undefined);
+        setAmountText('');
+        setCategory(CATEGORIES_BY_KIND[defaultKind][0]);
+      }
     }
-  }, [defaultKind, visible]);
+  }, [defaultKind, editingEntry, visible]);
 
   const parsedAmount = Number(amountText.replace(/[^0-9.]/g, ''));
   const canSubmit = Number.isFinite(parsedAmount) && parsedAmount > 0;
@@ -85,23 +101,27 @@ export function AddExpenseModal({
 
   const handleSave = () => {
     if (!canSubmit) return;
-    onSubmit({
-      title: title.trim() || tag.trim() || category,
-      amount: parsedAmount,
-      kind,
-      category,
-      tag: tag.trim() || undefined,
-    });
+    onSubmit(
+      {
+        title: title.trim() || tag.trim() || category,
+        amount: parsedAmount,
+        kind,
+        category,
+        tag: tag.trim() || undefined,
+        paymentMethod,
+      },
+      editingEntry?.id,
+    );
     onClose();
   };
 
-  const xpPreview = kind === 'investment' || kind === 'savings' ? 15 : 10;
-
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView
-        style={[styles.backdrop, { backgroundColor: theme.overlay }]}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      <View
+        style={[
+          styles.backdrop,
+          { backgroundColor: theme.overlay, paddingBottom: keyboardHeight },
+        ]}
       >
         <Pressable style={styles.dismissArea} onPress={onClose} />
 
@@ -111,7 +131,7 @@ export function AddExpenseModal({
             {
               backgroundColor: theme.glassFillStrong,
               borderColor: theme.glassBorder,
-              paddingBottom: Math.max(22, insets.bottom + 14),
+              paddingBottom: keyboardHeight > 0 ? 14 : Math.max(22, insets.bottom + 14),
             },
           ]}
         >
@@ -170,7 +190,7 @@ export function AddExpenseModal({
             </Text>
             <TextInput
               value={amountText}
-              onChangeText={(txt) => setAmountText(txt.replace(/[^0-9.]/g, ''))}
+              onChangeText={(txt) => setAmountText(sanitizeDecimalInput(txt))}
               placeholder="0"
               placeholderTextColor={theme.textMuted}
               keyboardType="decimal-pad"
@@ -238,6 +258,36 @@ export function AddExpenseModal({
               maxLength={18}
             />
 
+            <Text style={[styles.label, { color: theme.textSecondary }]}>
+              Payment method (optional)
+            </Text>
+            <View style={styles.chipRow}>
+              {PAYMENT_METHODS.map((pm) => {
+                const selected = paymentMethod === pm;
+                return (
+                  <Pressable
+                    key={pm}
+                    onPress={() => setPaymentMethod(selected ? undefined : pm)}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: selected ? theme.emeraldSoft : theme.bgElevated,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: selected ? theme.emerald : theme.textMuted },
+                      ]}
+                    >
+                      {pm}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
             <Text style={[styles.label, { color: theme.textSecondary }]}>Category</Text>
             <View style={styles.chipRow}>
               {categories.map((cat) => {
@@ -276,11 +326,11 @@ export function AddExpenseModal({
             ]}
           >
             <Text style={[styles.submitText, { color: theme.onPrimary }]}>
-              Save entry
+              {editingEntry ? 'Save changes' : 'Save entry'}
             </Text>
           </Pressable>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }

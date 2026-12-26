@@ -1,8 +1,9 @@
 import { X } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { useSystemStore } from '@/store/useSystemStore';
 import { SYSTEM_RADIUS } from '@/theme/systemTheme';
 import { MUSCLE_GROUPS } from '@/theme/workoutTemplates';
@@ -17,6 +18,7 @@ interface AddExerciseModalProps {
 export function AddExerciseModal({ visible, onClose, onSubmit }: AddExerciseModalProps) {
   const { theme } = useSystemStore();
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
   const [name, setName] = useState('');
   const [muscleGroup, setMuscleGroup] = useState<MuscleGroup>('Push');
 
@@ -37,12 +39,22 @@ export function AddExerciseModal({ visible, onClose, onSubmit }: AddExerciseModa
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView style={[styles.backdrop, { backgroundColor: theme.overlay }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={[styles.backdrop, { backgroundColor: theme.overlay, paddingBottom: keyboardHeight }]}>
         <Pressable style={styles.dismissArea} onPress={onClose} />
 
-        <View style={[styles.sheet, { backgroundColor: theme.glassFillStrong, borderColor: theme.glassBorder, paddingBottom: Math.max(22, insets.bottom + 14) }]}>
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: theme.glassFillStrong,
+              borderColor: theme.glassBorder,
+              paddingBottom: keyboardHeight > 0 ? 16 : Math.max(22, insets.bottom + 14),
+            },
+          ]}
+        >
           <View style={[styles.handle, { backgroundColor: theme.borderStrong }]} />
 
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={styles.headerRow}>
             <Text style={[styles.title, { color: theme.textPrimary }]}>Add exercise</Text>
             <Pressable onPress={onClose} style={[styles.closeBtn, { backgroundColor: theme.cardElevated }]} hitSlop={8}>
@@ -85,8 +97,9 @@ export function AddExerciseModal({ visible, onClose, onSubmit }: AddExerciseModa
           >
             <Text style={[styles.submitText, { color: theme.onPrimary }]}>Add to workout</Text>
           </Pressable>
+          </ScrollView>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
