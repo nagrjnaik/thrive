@@ -242,8 +242,8 @@ export function GlassSegmentedControl<K extends string>({
     const anim = Animated.parallel([
       Animated.spring(slideAnim, {
         toValue: activeIdx,
-        tension: 260,
-        friction: 22,
+        stiffness: 320,
+        damping: 26,
         mass: 0.75,
         useNativeDriver: true,
       }),

@@ -104,8 +104,8 @@ function FloatingDockTabBar({ state, emitter, navigateToTab, navigation, insets 
     const anim = Animated.parallel([
       Animated.spring(slideAnim, {
         toValue: activeVisibleIndex,
-        tension: 260,
-        friction: 22,
+        stiffness: 320,
+        damping: 26,
         mass: 0.75,
         useNativeDriver: true,
       }),
