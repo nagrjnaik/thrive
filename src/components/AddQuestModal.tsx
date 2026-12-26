@@ -34,8 +34,6 @@ import type {
   StatKey,
 } from '@/types/system';
 
-const XP_OPTIONS = [10, 15, 20, 25, 35, 50];
-const PENALTY_OPTIONS = [10, 15, 25, 30];
 const TIMER_PRESETS = [5, 10, 15, 20, 30, 45, 60];
 
 interface AddQuestModalProps {

@@ -5,13 +5,11 @@ import {
   ChevronRight,
   ChevronUp,
   Cloud,
-  Download,
+  ExternalLink,
+  Info,
   Minus,
-  Moon,
   Plus,
   RotateCcw,
-  Shield,
-  Sun,
   UserRound,
   Vibrate,
   Volume2,
@@ -19,6 +17,7 @@ import {
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -33,9 +32,7 @@ import { GlassBackdrop, GlassCard, GlassSegmentedControl } from '@/components/gl
 import { GoogleDriveSyncModal } from '@/components/GoogleDriveSyncModal';
 import { ModuleArtwork } from '@/components/ModuleArtwork';
 import { ProfileModal } from '@/components/ProfileModal';
-import { RankDetailsModal } from '@/components/RankDetailsModal';
 import { ScreenErrorBoundary } from '@/components/ScreenErrorBoundary';
-import { exportBackupFileToShareSheet } from '@/services/googleDriveClient';
 import { formatSyncTimestamp } from '@/services/googleDriveSync';
 import { triggerHaptic } from '@/services/haptics';
 import {
@@ -67,7 +64,6 @@ function SettingsScreenContent() {
   const {
     state,
     theme,
-    levelProgress,
     settingsData,
     workoutData,
     studyData,
@@ -94,7 +90,6 @@ function SettingsScreenContent() {
   } = useSystemStore();
 
   const [profileVisible, setProfileVisible] = useState(false);
-  const [rankDetailsVisible, setRankDetailsVisible] = useState(false);
   const [driveSyncVisible, setDriveSyncVisible] = useState(false);
   const [colorMenuOpen, setColorMenuOpen] = useState(false);
   const [syncingHealth, setSyncingHealth] = useState(false);
@@ -120,11 +115,11 @@ function SettingsScreenContent() {
   const switchTrackOn = theme.mode === 'light' ? 'rgba(78, 127, 184, 0.28)' : 'rgba(122, 163, 209, 0.30)';
   const switchThumbOff = theme.mode === 'light' ? '#FFFFFF' : '#7E869E';
 
-  const handleExportJson = async () => {
+  const handleOpenSource = async () => {
     try {
-      await exportBackupFileToShareSheet(state);
+      await Linking.openURL('https://github.com/nagrjnaik/thrive');
     } catch {
-      notify('Export cancelled', 'Could not share backup file.');
+      notify('Could not open link', 'Visit github.com/nagrjnaik/thrive in your browser.');
     }
   };
 
@@ -640,18 +635,6 @@ function SettingsScreenContent() {
 
             <View style={[styles.divider, { backgroundColor: theme.borderSubtle }]} />
 
-            <Pressable onPress={handleExportJson} style={styles.actionRow}>
-              <View style={styles.rowLeft}>
-                <Download size={17} color={theme.textSecondary} />
-                <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>
-                  Export JSON backup
-                </Text>
-              </View>
-              <ChevronRight size={16} color={theme.textMuted} />
-            </Pressable>
-
-            <View style={[styles.divider, { backgroundColor: theme.borderSubtle }]} />
-
             <Pressable onPress={handleConfirmReset} style={styles.actionRow}>
               <View style={styles.rowLeft}>
                 <RotateCcw size={17} color={theme.rose} />
@@ -663,18 +646,91 @@ function SettingsScreenContent() {
             </Pressable>
           </GlassCard>
 
+          {/* About */}
+          <Text style={[styles.sectionLabel, { color: theme.textMuted }]}>
+            About
+          </Text>
+          <GlassCard style={{ marginBottom: 20 }} contentStyle={styles.cardInner}>
+            <View style={styles.aboutHeadRow}>
+              <View style={[styles.aboutIcon, { backgroundColor: theme.cyanSoft }]}>
+                <Info size={18} color={theme.cyan} strokeWidth={2.2} />
+              </View>
+              <View style={styles.flex}>
+                <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>
+                  Thrive
+                </Text>
+                <Text style={[styles.rowSub, { color: theme.textMuted }]}>
+                  Version 1.0.0 · Offline-first
+                </Text>
+              </View>
+            </View>
+
+            <Text style={[styles.aboutDesc, { color: theme.textSecondary }]}>
+              A calm personal tracker for daily habits, workouts, deep focus, sleep, and spending — built around a 5-day-per-week streak with 2 free rest days.
+            </Text>
+
+            <View style={[styles.divider, { backgroundColor: theme.borderSubtle }]} />
+
+            <View style={styles.settingRow}>
+              <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>
+                Developed by
+              </Text>
+              <Text style={[styles.aboutMetaVal, { color: theme.textSecondary }]}>
+                Nagraj Naik
+              </Text>
+            </View>
+
+            <View style={[styles.divider, { backgroundColor: theme.borderSubtle }]} />
+
+            <View style={styles.settingRow}>
+              <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>
+                Data storage
+              </Text>
+              <Text style={[styles.aboutMetaVal, { color: theme.textSecondary }]}>
+                On-device only
+              </Text>
+            </View>
+
+            <View style={[styles.divider, { backgroundColor: theme.borderSubtle }]} />
+
+            <View style={styles.settingRow}>
+              <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>
+                Weekly streak rule
+              </Text>
+              <Text style={[styles.aboutMetaVal, { color: theme.textSecondary }]}>
+                {settingsData.weeklyQuotaDays ?? 5}d/wk · {Math.max(0, 7 - (settingsData.weeklyQuotaDays ?? 5))} free
+              </Text>
+            </View>
+
+            <View style={[styles.divider, { backgroundColor: theme.borderSubtle }]} />
+
+            <View style={styles.settingRow}>
+              <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>
+                License
+              </Text>
+              <Text style={[styles.aboutMetaVal, { color: theme.textSecondary }]}>
+                MIT
+              </Text>
+            </View>
+
+            <View style={[styles.divider, { backgroundColor: theme.borderSubtle }]} />
+
+            <Pressable onPress={handleOpenSource} style={styles.actionRow}>
+              <Text style={[styles.rowTitle, { color: theme.cyan }]}>
+                View source on GitHub
+              </Text>
+              <ExternalLink size={15} color={theme.cyan} />
+            </Pressable>
+          </GlassCard>
+
           <Text style={[styles.versionText, { color: theme.textMuted }]}>
-            Thrive · Offline-first
+            Thrive · Developed by Nagraj Naik
           </Text>
         </ScrollView>
 
         <ProfileModal
           visible={profileVisible}
           onClose={() => setProfileVisible(false)}
-        />
-        <RankDetailsModal
-          visible={rankDetailsVisible}
-          onClose={() => setRankDetailsVisible(false)}
         />
         <GoogleDriveSyncModal
           visible={driveSyncVisible}
@@ -902,6 +958,28 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.extrabold,
     minWidth: 40,
     textAlign: 'center',
+  },
+  aboutHeadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 10,
+  },
+  aboutIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  aboutDesc: {
+    fontSize: 12.8,
+    fontFamily: FONTS.regular,
+    lineHeight: 19,
+  },
+  aboutMetaVal: {
+    fontSize: 13,
+    fontFamily: FONTS.medium,
   },
   versionText: {
     fontSize: 12,

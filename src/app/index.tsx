@@ -189,7 +189,7 @@ export default function IndexScreen() {
           {/* Large-Title Header */}
           <View style={styles.topHeader}>
             <View>
-              <Text style={[styles.dateEyebrow, { color: theme.textMuted }]}>
+              <Text style={[styles.dateEyebrow, { color: theme.textSecondary }]}>
                 {isViewingToday
                   ? displayedDate.toUpperCase()
                   : `PAST · ${displayedDate.toUpperCase()}`}
@@ -256,7 +256,7 @@ export default function IndexScreen() {
             </View>
           </View>
 
-          {/* Concentric 3-Ring Glass Hero Card */}
+          {/* Editorial Streak Crest Hero Card */}
           <SystemHeader
             todayLog={selectedDayLog}
             totalHabits={habits.length}
@@ -494,9 +494,9 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   dateEyebrow: {
-    fontSize: 9.5,
+    fontSize: 10.5,
     fontFamily: FONTS.monoBold,
-    letterSpacing: 1.3,
+    letterSpacing: 1.1,
     marginBottom: 2,
   },
   brandRow: { flexDirection: 'row', alignItems: 'baseline', gap: 3 },

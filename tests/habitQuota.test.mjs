@@ -5,6 +5,8 @@ import {
   LIFE_PILLARS,
   computeWeeklyPillarCounts,
   computeWeeklyQuota,
+  formatCompactStreak,
+  getStreakStage,
 } from '../.test-build/src/theme/habitHelpers.js';
 
 describe('Weekly 5-Day Quota Streak Engine', () => {
@@ -106,5 +108,42 @@ describe('Weekly 5-Day Quota Streak Engine', () => {
       DIS: 2, // 1 habit + 1 todo
       FIN: 3, // 3 expense entries
     });
+  });
+
+  it('resets current streak after a missed week while keeping highest streak & 2 free days', () => {
+    const activeDates = new Set([
+      // 2 consecutive 5-day weeks earlier in Dec (Nov 30 - Dec 4, Dec 7 - Dec 11)
+      '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04',
+      '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11',
+      // Missed last week (Dec 14 - Dec 20: only 2 days!)
+      '2026-12-14', '2026-12-15',
+      // This week: 2 days so far
+      '2026-12-21', '2026-12-22',
+    ]);
+
+    const res = computeWeeklyQuota({
+      todayKey: '2026-12-25',
+      activeDates,
+      quotaDays: 5,
+      weekStartsOn: 'monday',
+    });
+
+    assert.equal(res.freeDaysPerWeek, 2);
+    assert.equal(res.weekStreak, 0);
+    assert.equal(res.bestStreakWeeks, 2);
+    assert.equal(res.stage.stage, 0);
+    assert.equal(res.stage.label, 'Spark');
+  });
+
+  it('evolves streak stage smoothly and caps circle display cleanly at 999+', () => {
+    assert.equal(getStreakStage(0).label, 'Spark');
+    assert.equal(getStreakStage(1).label, 'Ember');
+    assert.equal(getStreakStage(4).label, 'Steady');
+    assert.equal(getStreakStage(8).label, 'Bright');
+    assert.equal(getStreakStage(15).label, 'Blaze');
+    assert.equal(getStreakStage(30).label, 'Beacon');
+    assert.equal(formatCompactStreak(0), '0');
+    assert.equal(formatCompactStreak(42), '42');
+    assert.equal(formatCompactStreak(1250), '999+');
   });
 });

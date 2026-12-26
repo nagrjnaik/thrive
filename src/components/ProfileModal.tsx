@@ -1,10 +1,9 @@
-import { Download, Flame, RotateCcw, X } from 'lucide-react-native';
+import { RotateCcw, X } from 'lucide-react-native';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -14,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useConfirm } from '@/components/ConfirmDialog';
 import { StatRadarChart } from '@/components/StatRadarChart';
+import { StreakEmblem } from '@/components/StreakEmblem';
 import { useSystemStore } from '@/store/useSystemStore';
 import { computeWeeklyQuota, getActiveDateSet } from '@/theme/habitHelpers';
 import { SYSTEM_RADIUS } from '@/theme/systemTheme';
@@ -36,13 +36,14 @@ export function ProfileModal({ visible, onClose }: ProfileModalProps) {
     completedWorkouts,
     studyData,
     sleepData,
+    ritualsData,
     todos,
     setPlayerName,
     resetAllData,
   } = useSystemStore();
 
   const [nameInput, setNameInput] = useState(state.playerName);
-  const { confirm, notify } = useConfirm();
+  const { confirm } = useConfirm();
 
   useEffect(() => {
     if (visible) setNameInput(state.playerName);
@@ -128,17 +129,6 @@ export function ProfileModal({ visible, onClose }: ProfileModalProps) {
     else setNameInput(state.playerName);
   };
 
-  const handleExportJson = async () => {
-    try {
-      await Share.share({
-        title: 'Thrive Backup',
-        message: JSON.stringify(state, null, 2),
-      });
-    } catch {
-      notify('Export cancelled', 'Could not share backup data.');
-    }
-  };
-
   const handleConfirmReset = () => {
     confirm({
       title: 'Reset all data?',
@@ -207,17 +197,15 @@ export function ProfileModal({ visible, onClose }: ProfileModalProps) {
                   returnKeyType="done"
                 />
                 <Text style={[styles.subText, { color: theme.textSecondary }]}>
-                  {quota.activeThisWeek} / {quota.quotaDays} days this week
+                  {quota.activeThisWeek} / {quota.quotaDays} days · Best{' '}
+                  {Math.max(quota.bestStreakWeeks, ritualsData?.highestStreakWeeks ?? 0)} wk
                 </Text>
               </View>
 
-              <View style={[styles.streakPill, { backgroundColor: theme.cyanSoft }]}>
-                <Flame size={16} color={theme.cyan} />
-                <Text style={[styles.streakNum, { color: theme.cyan }]}>
-                  {quota.weekStreak} wk
-                </Text>
+              <View style={{ alignItems: 'center', gap: 4 }}>
+                <StreakEmblem streakWeeks={quota.weekStreak} size={50} />
                 <Text style={[styles.streakLbl, { color: theme.textSecondary }]}>
-                  streak
+                  {quota.weekStreak} wk · {quota.stage.label}
                 </Text>
               </View>
             </View>
@@ -236,12 +224,12 @@ export function ProfileModal({ visible, onClose }: ProfileModalProps) {
             </Text>
             <View style={styles.statsGrid}>
               {[
+                { val: quota.weekStreak, lbl: 'Current wk' },
+                { val: Math.max(quota.bestStreakWeeks, ritualsData?.highestStreakWeeks ?? 0), lbl: 'Highest wk' },
                 { val: quota.totalActiveDays, lbl: 'Active days' },
                 { val: lifetime.habitsDone, lbl: 'Habits done' },
                 { val: lifetime.stayedClean, lbl: 'Stayed clean' },
                 { val: lifetime.workoutsDone, lbl: 'Workouts' },
-                { val: lifetime.focusHours, lbl: 'Deep work' },
-                { val: lifetime.nightsLogged, lbl: 'Nights slept' },
               ].map((item) => (
                 <View key={item.lbl} style={[styles.gridCell, { backgroundColor: theme.bgElevated }]}>
                   <Text style={[styles.gridVal, { color: theme.textPrimary }]}>{item.val}</Text>
@@ -250,15 +238,11 @@ export function ProfileModal({ visible, onClose }: ProfileModalProps) {
               ))}
             </View>
 
-            {/* Data Actions */}
+            {/* Reset */}
             <Text style={[styles.gridTitle, { color: theme.textSecondary }]}>
-              Data & backup
+              Reset
             </Text>
             <View style={styles.actionsRow}>
-              <Pressable onPress={handleExportJson} style={[styles.exportBtn, { backgroundColor: theme.cyanSoft }]}>
-                <Download size={15} color={theme.cyan} />
-                <Text style={[styles.exportText, { color: theme.cyan }]}>Export JSON</Text>
-              </Pressable>
               <Pressable onPress={handleConfirmReset} style={[styles.resetBtn, { backgroundColor: theme.roseSoft }]}>
                 <RotateCcw size={15} color={theme.rose} />
                 <Text style={[styles.resetText, { color: theme.rose }]}>Reset data</Text>

@@ -50,7 +50,6 @@ export function ActiveWorkoutCard({
   const { theme, workoutData, cycleSetType } = useSystemStore();
   const { confirm } = useConfirm();
   const completedSets = countCompletedSets(session);
-  const previewXp = completedSets > 0 ? Math.min(120, 20 + completedSets * 5) : 0;
   const statMeta = STAT_META[session.stat];
 
   // Auto Rest Timer — play sound outside React updater to avoid StrictMode double-fire

@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.solotracker.app",
-      "versionCode": 4,
+      "versionCode": 5,
       "allowBackup": false,
       "permissions": [
         "android.permission.health.READ_STEPS",

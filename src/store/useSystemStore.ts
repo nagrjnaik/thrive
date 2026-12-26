@@ -20,6 +20,10 @@ import {
   setSoundsEnabledGlobal,
 } from '@/services/soundEffects';
 import {
+  computeWeeklyQuota,
+  getActiveDateSet,
+} from '@/theme/habitHelpers';
+import {
   getLevelProgress,
   getLocalDateKey,
   getPalette,
@@ -107,6 +111,10 @@ function readRitualsData(state: PlayerState): RitualsExtensionData {
       typeof raw?.graceShieldsCap === 'number' && raw.graceShieldsCap >= 1
         ? raw.graceShieldsCap
         : 3,
+    highestStreakWeeks:
+      typeof raw?.highestStreakWeeks === 'number' && raw.highestStreakWeeks >= 0
+        ? Math.floor(raw.highestStreakWeeks)
+        : 0,
   };
 }
 
@@ -2507,27 +2515,8 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
     [state.dailyLogs, state.quests, todayKey],
   );
 
-  const levelProgress = useMemo(() => getLevelProgress(state.totalXp), [state.totalXp]);
-
-  // Detect Level-Up & Rank-Up transitions after hydration
-  useEffect(() => {
-    if (!isHydrated) return;
-
-    const prev = prevProgressRef.current;
-    if (prev && levelProgress.level > prev.level) {
-      setLevelUpEvent({
-        newLevel: levelProgress.level,
-        rank: levelProgress.rank,
-        rankedUp: levelProgress.rank.tier !== prev.tier,
-      });
-      triggerHaptic('success');
-      playSoundEffect('levelup');
-    }
-    prevProgressRef.current = {
-      level: levelProgress.level,
-      tier: levelProgress.rank.tier,
-    };
-  }, [isHydrated, levelProgress.level, levelProgress.rank]);
+  // XP / Level-Up popups removed — weekly streak system replaces XP progression.
+  const levelProgress = useMemo(() => getLevelProgress(0), []);
 
   const todayLog = useMemo(
     () => state.dailyLogs[todayKey] ?? createEmptyDailyLog(todayKey),
@@ -2600,6 +2589,67 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
   const todos = useMemo(() => readTodos(state), [state]);
   const healthData = useMemo(() => readHealthData(state), [state]);
   const ritualsData = useMemo(() => readRitualsData(state), [state]);
+  const prevBestStreakRef = useRef<number | null>(null);
+
+  // Automatically log all-time highest consecutive weekly streak (persisted even if current streak resets).
+  useEffect(() => {
+    if (!isHydrated) return;
+    const activeDates = getActiveDateSet({
+      dailyLogs: state.dailyLogs,
+      completedWorkouts,
+      studySessions: studyData.sessions,
+      sleepLogs: sleepData.logs,
+      todos,
+    });
+    const quota = computeWeeklyQuota({
+      todayKey,
+      activeDates,
+      quotaDays: settingsData.weeklyQuotaDays ?? 5,
+      weekStartsOn: expenseData.weekStartsOn,
+    });
+    const computedBest = Math.max(quota.weekStreak, quota.bestStreakWeeks);
+    const storedBest = ritualsData.highestStreakWeeks ?? 0;
+
+    if (prevBestStreakRef.current === null) {
+      prevBestStreakRef.current = Math.max(storedBest, computedBest);
+    }
+
+    if (computedBest > storedBest) {
+      const celebrate = prevBestStreakRef.current < computedBest && storedBest > 0;
+      prevBestStreakRef.current = computedBest;
+      setState((prev) => {
+        const current = readRitualsData(prev);
+        if ((current.highestStreakWeeks ?? 0) >= computedBest) return prev;
+        return {
+          ...prev,
+          extensions: {
+            ...(prev.extensions ?? {}),
+            rituals: {
+              ...current,
+              highestStreakWeeks: computedBest,
+            } as unknown as Record<string, unknown>,
+          },
+        };
+      });
+      if (celebrate) {
+        triggerHaptic('celebrate');
+        playSoundEffect('levelup');
+        emitFeedback(`New highest streak: ${computedBest} wk`, 'positive');
+      }
+    }
+  }, [
+    completedWorkouts,
+    emitFeedback,
+    expenseData.weekStartsOn,
+    isHydrated,
+    ritualsData.highestStreakWeeks,
+    settingsData.weeklyQuotaDays,
+    sleepData.logs,
+    state.dailyLogs,
+    studyData.sessions,
+    todayKey,
+    todos,
+  ]);
   const todayHealth = useMemo(
     () => healthData.days[todayKey] ?? createEmptyHealthDay(todayKey),
     [healthData.days, todayKey],

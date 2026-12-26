@@ -2,30 +2,26 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Flame,
   Shield,
+  Trophy,
 } from 'lucide-react-native';
 import React, { memo, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import {
-  ActivityRings,
-  GlassCard,
-} from '@/components/glass/GlassPrimitives';
+import { GlassCard } from '@/components/glass/GlassPrimitives';
+import { StreakEmblem } from '@/components/StreakEmblem';
 import { triggerHaptic } from '@/services/haptics';
 import { useSystemStore } from '@/store/useSystemStore';
 import {
-  LIFE_PILLARS,
-  computeWeeklyPillarCounts,
   computeWeeklyQuota,
+  formatCompactStreak,
   getActiveDateSet,
 } from '@/theme/habitHelpers';
 import {
-  computeDailyMomentum,
   computeGraceBank,
   getIdentityEcho,
 } from '@/theme/psychologyHelpers';
-import { STAT_KEYS, STAT_META, SYSTEM_RADIUS } from '@/theme/systemTheme';
+import { SYSTEM_RADIUS } from '@/theme/systemTheme';
 import { FONTS } from '@/theme/typography';
 import type { DailyLog } from '@/types/system';
 
@@ -37,14 +33,11 @@ interface SystemHeaderProps {
 }
 
 /**
- * Hero Progress Dashboard:
- * Concentric 3-ring Flow Gauge (Habits · Move/Focus · Weekly Quota),
- * Grace Shield bank, Identity Echo, weekly rhythm pills & hairline 5-area strip.
+ * Editorial Streak Crest Hero Card:
+ * Evolving StreakEmblem centerpiece + clear weekly streak count + highest-streak record
+ * + honest Mon-Sun 5-day-per-week strip (2 free rest days).
  */
 export const SystemHeader = memo(function SystemHeader({
-  todayLog,
-  totalHabits,
-  totalRestraints,
   selectedDateKey,
 }: SystemHeaderProps) {
   const {
@@ -55,9 +48,7 @@ export const SystemHeader = memo(function SystemHeader({
     expenseData,
     completedWorkouts,
     studyData,
-    todayStudyMinutes,
     sleepData,
-    healthData,
     ritualsData,
     todos,
   } = useSystemStore();
@@ -102,108 +93,37 @@ export const SystemHeader = memo(function SystemHeader({
     [activeDates, quotaDays, ritualsData.graceShieldsCap, todayKey, weekStartsOn],
   );
 
-  const weekDateKeys = useMemo(
-    () => quota.days.map((d) => d.dateKey),
-    [quota.days],
+  const displayWeekStreak = Math.max(quota.weekStreak, grace.protectedStreakWeeks);
+  const highestStreak = Math.max(
+    quota.bestStreakWeeks,
+    displayWeekStreak,
+    ritualsData.highestStreakWeeks ?? 0,
   );
-
-  const expenseCountThisWeek = useMemo(() => {
-    const valid = new Set(weekDateKeys);
-    let count = 0;
-    for (const e of expenseData.entries) {
-      if (valid.has(e.dateKey)) count += 1;
-    }
-    return count;
-  }, [expenseData.entries, weekDateKeys]);
-
-  const pillarCounts = useMemo(
-    () =>
-      computeWeeklyPillarCounts({
-        weekDateKeys,
-        dailyLogs: state.dailyLogs,
-        completedWorkouts,
-        studySessions: studyData.sessions,
-        sleepLogs: sleepData.logs,
-        expenseCountThisWeek,
-        todos,
-      }),
-    [
-      completedWorkouts,
-      expenseCountThisWeek,
-      sleepData.logs,
-      state.dailyLogs,
-      studyData.sessions,
-      todos,
-      weekDateKeys,
-    ],
-  );
-
-  const hasWorkoutToday = useMemo(
-    () => completedWorkouts.some((w) => w.dateKey === selectedDateKey),
-    [completedWorkouts, selectedDateKey],
-  );
-  const hasSleepToday = useMemo(
-    () => sleepData.logs.some((l) => l.dateKey === selectedDateKey),
-    [selectedDateKey, sleepData.logs],
-  );
-  const stepsToday = healthData.days[selectedDateKey]?.steps ?? 0;
-  const ritualToday = ritualsData.days[selectedDateKey];
-
-  const momentum = useMemo(
-    () =>
-      computeDailyMomentum({
-        completedHabits: todayLog.completedCount,
-        totalHabits,
-        avoidedRestraints: todayLog.avoidedCount,
-        totalRestraints,
-        slippedRestraints: todayLog.slippedCount,
-        hasWorkoutToday,
-        stepsToday,
-        stepGoal: healthData.stepGoal,
-        studyMinutesToday: todayStudyMinutes,
-        studyGoalMinutes: studyData.dailyGoalMinutes,
-        hasSleepToday,
-        ritual: ritualToday,
-      }),
-    [
-      hasSleepToday,
-      hasWorkoutToday,
-      healthData.stepGoal,
-      ritualToday,
-      stepsToday,
-      studyData.dailyGoalMinutes,
-      todayLog.avoidedCount,
-      todayLog.completedCount,
-      todayLog.slippedCount,
-      todayStudyMinutes,
-      totalHabits,
-      totalRestraints,
-    ],
-  );
+  const stripAccent = quota.quotaMet ? theme.emerald : theme.cyan;
+  const currentYear = selectedDateKey.slice(0, 4);
 
   const identityEcho = useMemo(
     () =>
       getIdentityEcho({
         activeThisWeek: quota.activeThisWeek,
         quotaDays: quota.quotaDays,
-        weekStreak: Math.max(quota.weekStreak, grace.protectedStreakWeeks),
+        weekStreak: displayWeekStreak,
         urgesSurfed: ritualsData.urgesSurfed,
         dateKey: selectedDateKey,
       }),
     [
-      grace.protectedStreakWeeks,
+      displayWeekStreak,
       quota.activeThisWeek,
       quota.quotaDays,
-      quota.weekStreak,
       ritualsData.urgesSurfed,
       selectedDateKey,
     ],
   );
 
-  const weeklyProgress = Math.min(1, quota.activeThisWeek / Math.max(1, quota.quotaDays));
-  const ringAccent = quota.quotaMet ? theme.emerald : theme.cyan;
-  const currentYear = selectedDateKey.slice(0, 4);
-  const displayWeekStreak = Math.max(quota.weekStreak, grace.protectedStreakWeeks);
+  const weeksToNextStage =
+    quota.stage.nextStageWeeks !== null
+      ? Math.max(0, quota.stage.nextStageWeeks - displayWeekStreak)
+      : null;
 
   return (
     <GlassCard
@@ -212,61 +132,39 @@ export const SystemHeader = memo(function SystemHeader({
       borderColor={theme.heroBorder}
       contentStyle={styles.inner}
     >
-      {/* Split Hero: Concentric Glass Activity Rings + Momentum Readout */}
+      {/* Hero Streak Crest Row (clean emblem + big unambiguous readout) */}
       <View style={styles.heroRow}>
-        <ActivityRings
-          habitsProgress={momentum.habitsRatio}
-          moveFocusProgress={momentum.moveFocusRatio}
-          weeklyProgress={weeklyProgress}
-          momentumScore={momentum.score}
-          habitsColor={theme.cyan}
-          moveColor={theme.emerald}
-          weeklyColor={theme.amber}
-          size={108}
-        />
+        <StreakEmblem streakWeeks={displayWeekStreak} size={74} />
 
         <View style={styles.heroRight}>
-          <Text style={[styles.eyebrow, { color: theme.textMuted }]}>
-            DAILY FLOW
-          </Text>
-          <Text style={[styles.headline, { color: theme.textPrimary }]}>
-            {momentum.label}.
-          </Text>
-          <Text
-            style={[styles.subline, { color: theme.textSecondary }]}
-            numberOfLines={2}
-          >
-            {momentum.sublabel}
+          <Text style={[styles.eyebrow, { color: theme.textSecondary }]}>
+            {quota.stage.label.toUpperCase()} · STREAK
           </Text>
 
-          {/* Compact Legend & Streak Pills */}
+          <View style={styles.countLine}>
+            <Text style={[styles.bigCount, { color: theme.textPrimary }]}>
+              {formatCompactStreak(displayWeekStreak)}
+            </Text>
+            <Text style={[styles.countUnit, { color: theme.textSecondary }]}>
+              {displayWeekStreak === 1 ? 'week' : 'weeks'}
+            </Text>
+          </View>
+
           <View style={styles.pillRow}>
-            <View
-              style={[
-                styles.metaPill,
-                { backgroundColor: quota.quotaMet ? theme.emeraldSoft : theme.amberSoft },
-              ]}
-            >
-              <Flame
-                size={10.5}
-                color={quota.quotaMet ? theme.emerald : theme.amber}
-                strokeWidth={2.5}
-              />
-              <Text
-                style={[
-                  styles.metaPillTxt,
-                  { color: quota.quotaMet ? theme.emerald : theme.amber },
-                ]}
-              >
-                {displayWeekStreak}W
+            <View style={[styles.metaPill, { backgroundColor: theme.amberSoft }]}>
+              <Trophy size={10.5} color={theme.amber} strokeWidth={2.4} />
+              <Text style={[styles.metaPillTxt, { color: theme.amber }]}>
+                BEST {formatCompactStreak(highestStreak)}W
               </Text>
             </View>
 
-            <View style={[styles.metaPill, { backgroundColor: theme.cyanSoft }]}>
-              <Text style={[styles.metaPillTxt, { color: theme.cyan }]}>
-                {quota.activeThisWeek}/{quota.quotaDays} DAYS
-              </Text>
-            </View>
+            {quota.freeDaysPerWeek > 0 ? (
+              <View style={[styles.metaPill, { backgroundColor: theme.cyanSoft }]}>
+                <Text style={[styles.metaPillTxt, { color: theme.cyan }]}>
+                  {quota.freeDaysPerWeek} FREE / WK
+                </Text>
+              </View>
+            ) : null}
 
             {grace.shieldsAvailable > 0 ? (
               <View style={[styles.metaPill, { backgroundColor: theme.violetSoft }]}>
@@ -280,29 +178,22 @@ export const SystemHeader = memo(function SystemHeader({
         </View>
       </View>
 
-      {/* Ring Color Key (tiny, crisp, zero clutter) */}
-      <View style={styles.ringLegend}>
-        <View style={styles.legendItem}>
-          <View style={[styles.legendDot, { backgroundColor: theme.cyan }]} />
-          <Text style={[styles.legendTxt, { color: theme.textMuted }]}>
-            Habits {Math.round(momentum.habitsRatio * 100)}%
-          </Text>
-        </View>
-        <View style={styles.legendItem}>
-          <View style={[styles.legendDot, { backgroundColor: theme.emerald }]} />
-          <Text style={[styles.legendTxt, { color: theme.textMuted }]}>
-            Move & Focus {Math.round(momentum.moveFocusRatio * 100)}%
-          </Text>
-        </View>
-        <View style={styles.legendItem}>
-          <View style={[styles.legendDot, { backgroundColor: theme.amber }]} />
-          <Text style={[styles.legendTxt, { color: theme.textMuted }]}>
-            Week {quota.activeThisWeek}/{quota.quotaDays}
-          </Text>
-        </View>
+      {/* Honest Weekly Strip Header */}
+      <View style={styles.stripHead}>
+        <Text style={[styles.stripLabel, { color: theme.textSecondary }]}>
+          This week
+        </Text>
+        <Text
+          style={[
+            styles.stripCount,
+            { color: quota.quotaMet ? theme.emerald : theme.textPrimary },
+          ]}
+        >
+          {quota.activeThisWeek} / {quota.quotaDays} days
+        </Text>
       </View>
 
-      {/* Compact Weekly Quota Strip (Mon–Sun) */}
+      {/* Mon–Sun Weekly Quota Strip */}
       <View style={styles.weekRow}>
         {quota.days.map((d) => (
           <View key={d.dateKey} style={styles.dayCol}>
@@ -310,18 +201,18 @@ export const SystemHeader = memo(function SystemHeader({
               style={[
                 styles.dayBox,
                 {
-                  backgroundColor: d.isActive ? ringAccent : theme.glassFillInset,
+                  backgroundColor: d.isActive ? stripAccent : theme.glassFillInset,
                   borderColor: d.isToday
                     ? d.isActive
-                      ? ringAccent
+                      ? stripAccent
                       : theme.cyan
                     : theme.borderSubtle,
-                  borderWidth: d.isToday ? 1.5 : 1,
+                  borderWidth: d.isToday ? 1.6 : 1,
                 },
               ]}
             >
               {d.isActive ? (
-                <Check size={12.5} color="#FFFFFF" strokeWidth={3} />
+                <Check size={13} color="#FFFFFF" strokeWidth={3} />
               ) : (
                 <View
                   style={[
@@ -350,60 +241,13 @@ export const SystemHeader = memo(function SystemHeader({
         ))}
       </View>
 
-      {/* Frosted 5-Area Strip */}
-      <View
-        style={[
-          styles.matrix,
-          { borderTopColor: theme.borderSubtle, borderBottomColor: theme.borderSubtle },
-        ]}
-      >
-        {STAT_KEYS.map((key, idx) => {
-          const meta = STAT_META[key];
-          const pillar = LIFE_PILLARS[key];
-          const count = pillarCounts[key];
-          return (
-            <View
-              key={key}
-              style={[
-                styles.matrixCell,
-                idx < STAT_KEYS.length - 1 && {
-                  borderRightWidth: 1,
-                  borderRightColor: theme.borderSubtle,
-                },
-              ]}
-            >
-              <View style={styles.pillarHead}>
-                <View
-                  style={[
-                    styles.pillarDot,
-                    { backgroundColor: count > 0 ? meta.color : theme.borderStrong },
-                  ]}
-                />
-                <Text
-                  style={[
-                    styles.pillarLbl,
-                    { color: count > 0 ? theme.textSecondary : theme.textMuted },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {pillar.shortLabel}
-                </Text>
-              </View>
-              <Text style={[styles.pillarVal, { color: theme.textPrimary }]}>
-                {String(count).padStart(2, '0')}
-              </Text>
-            </View>
-          );
-        })}
-      </View>
-
-      {/* Identity Echo & Expandable Details */}
+      {/* Expandable Identity & Streak Rule Note */}
       <Pressable
         onPress={() => {
           triggerHaptic('tick');
           setShowBreakdown((s) => !s);
         }}
-        style={styles.echoRow}
+        style={[styles.echoRow, { borderTopColor: theme.borderSubtle, borderTopWidth: 1 }]}
       >
         <Text
           style={[styles.echoTxt, { color: theme.textSecondary }]}
@@ -420,9 +264,11 @@ export const SystemHeader = memo(function SystemHeader({
 
       {showBreakdown ? (
         <Text style={[styles.detailTxt, { color: theme.textMuted }]}>
-          {quota.yearActiveDays} active days in {currentYear} · {quota.daysLeftInYear} days left ·{' '}
-          {grace.shieldsAvailable}/{grace.maxShields} grace shields earned (6+ active days/wk earns 1)
-          {grace.savedLastWeek ? ' · Shield protected last week.' : ''}
+          {quota.statusMessage} {quota.yearActiveDays} active days in {currentYear}.
+          {weeksToNextStage !== null && weeksToNextStage > 0
+            ? ` ${weeksToNextStage} more ${weeksToNextStage === 1 ? 'week' : 'weeks'} to evolve your flame.`
+            : ' Top streak emblem unlocked.'}{' '}
+          Miss a full week and the streak resets to Spark while your highest streak stays saved.
         </Text>
       ) : null}
     </GlassCard>
@@ -432,41 +278,45 @@ export const SystemHeader = memo(function SystemHeader({
 const styles = StyleSheet.create({
   inner: {
     paddingTop: 18,
-    paddingHorizontal: 17,
+    paddingHorizontal: 18,
     paddingBottom: 12,
   },
   heroRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 15,
-    marginBottom: 12,
+    gap: 16,
+    marginBottom: 18,
   },
   heroRight: {
     flex: 1,
   },
   eyebrow: {
-    fontSize: 9,
+    fontSize: 9.5,
     fontFamily: FONTS.monoBold,
     letterSpacing: 1.25,
-    marginBottom: 2,
+    marginBottom: 1,
   },
-  headline: {
-    fontSize: 22,
-    fontFamily: FONTS.display,
-    letterSpacing: -0.65,
-    lineHeight: 25,
-    marginBottom: 3,
-  },
-  subline: {
-    fontSize: 12,
-    fontFamily: FONTS.regular,
-    lineHeight: 16.5,
+  countLine: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 7,
     marginBottom: 9,
+  },
+  bigCount: {
+    fontSize: 40,
+    fontFamily: FONTS.display,
+    letterSpacing: -1.4,
+    lineHeight: 44,
+    fontVariant: ['tabular-nums'],
+  },
+  countUnit: {
+    fontSize: 15,
+    fontFamily: FONTS.medium,
   },
   pillRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 5,
+    gap: 6,
   },
   metaPill: {
     flexDirection: 'row',
@@ -477,29 +327,25 @@ const styles = StyleSheet.create({
     borderRadius: SYSTEM_RADIUS.pill,
   },
   metaPillTxt: {
-    fontSize: 9.5,
+    fontSize: 9.2,
     fontFamily: FONTS.monoBold,
     letterSpacing: 0.4,
   },
-  ringLegend: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 2,
-    marginBottom: 13,
-  },
-  legendItem: {
+  stripHead: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    justifyContent: 'space-between',
+    marginBottom: 8,
+    paddingHorizontal: 2,
   },
-  legendDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+  stripLabel: {
+    fontSize: 12,
+    fontFamily: FONTS.semibold,
   },
-  legendTxt: {
-    fontSize: 10,
-    fontFamily: FONTS.medium,
+  stripCount: {
+    fontSize: 11.5,
+    fontFamily: FONTS.monoBold,
+    fontVariant: ['tabular-nums'],
   },
   weekRow: {
     flexDirection: 'row',
@@ -514,69 +360,38 @@ const styles = StyleSheet.create({
   },
   dayBox: {
     width: '100%',
-    maxWidth: 38,
-    height: 29,
+    maxWidth: 40,
+    height: 31,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
   emptyDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
+    width: 4.5,
+    height: 4.5,
+    borderRadius: 2.25,
   },
   dayLabel: {
     fontSize: 9.5,
     letterSpacing: 0.3,
   },
-  matrix: {
-    flexDirection: 'row',
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    marginHorizontal: -17,
-    paddingVertical: 10,
-  },
-  matrixCell: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 3,
-  },
-  pillarHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  pillarDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
-  },
-  pillarLbl: {
-    fontSize: 9.5,
-    fontFamily: FONTS.medium,
-  },
-  pillarVal: {
-    fontSize: 13.5,
-    fontFamily: FONTS.monoBold,
-    fontVariant: ['tabular-nums'],
-  },
   echoRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 10,
+    paddingTop: 11,
     gap: 8,
   },
   echoTxt: {
-    fontSize: 11.8,
+    fontSize: 12,
     fontFamily: FONTS.medium,
     flex: 1,
     lineHeight: 16.5,
   },
   detailTxt: {
-    fontSize: 11,
+    fontSize: 11.2,
     fontFamily: FONTS.regular,
-    lineHeight: 16,
+    lineHeight: 16.5,
     marginTop: 5,
   },
 });

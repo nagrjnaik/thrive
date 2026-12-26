@@ -14,7 +14,6 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Svg, {
-  Circle,
   Defs,
   RadialGradient,
   Rect,
@@ -26,8 +25,6 @@ import { playSoundEffect } from '@/services/soundEffects';
 import { useSystemStore } from '@/store/useSystemStore';
 import { SYSTEM_RADIUS, cardElevation } from '@/theme/systemTheme';
 import { FONTS } from '@/theme/typography';
-
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 /**
  * Ambient luminous background canvas with soft diffused light orbs.
@@ -435,132 +432,6 @@ export const GlassPillButton = memo(function GlassPillButton({
 });
 
 /**
- * Concentric 3-ring progress gauge.
- * Outer = Habits & Avoid · Middle = Move & Focus · Inner = Weekly Quota.
- */
-export const ActivityRings = memo(function ActivityRings({
-  habitsProgress,
-  moveFocusProgress,
-  weeklyProgress,
-  momentumScore,
-  habitsColor,
-  moveColor,
-  weeklyColor,
-  size = 112,
-}: {
-  habitsProgress: number;
-  moveFocusProgress: number;
-  weeklyProgress: number;
-  momentumScore: number;
-  habitsColor: string;
-  moveColor: string;
-  weeklyColor: string;
-  size?: number;
-}) {
-  const { theme } = useSystemStore();
-  const outerAnim = useRef(new Animated.Value(habitsProgress)).current;
-  const midAnim = useRef(new Animated.Value(moveFocusProgress)).current;
-  const innerAnim = useRef(new Animated.Value(weeklyProgress)).current;
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.spring(outerAnim, {
-        toValue: Math.min(1, Math.max(0, habitsProgress)),
-        tension: 60,
-        friction: 12,
-        useNativeDriver: false,
-      }),
-      Animated.spring(midAnim, {
-        toValue: Math.min(1, Math.max(0, moveFocusProgress)),
-        tension: 56,
-        friction: 12,
-        useNativeDriver: false,
-      }),
-      Animated.spring(innerAnim, {
-        toValue: Math.min(1, Math.max(0, weeklyProgress)),
-        tension: 52,
-        friction: 12,
-        useNativeDriver: false,
-      }),
-    ]).start();
-  }, [habitsProgress, innerAnim, midAnim, moveFocusProgress, outerAnim, weeklyProgress]);
-
-  const cx = size / 2;
-  const cy = size / 2;
-  const stroke = 7.5;
-  const gap = 3;
-
-  const rOuter = cx - stroke / 2 - 2;
-  const rMid = rOuter - stroke - gap;
-  const rInner = rMid - stroke - gap;
-
-  const cOuter = 2 * Math.PI * rOuter;
-  const cMid = 2 * Math.PI * rMid;
-  const cInner = 2 * Math.PI * rInner;
-
-  const trackOpacity = theme.mode === 'light' ? 0.14 : 0.2;
-
-  return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Svg width={size} height={size}>
-        {/* Tracks */}
-        <Circle cx={cx} cy={cy} r={rOuter} stroke={habitsColor} strokeOpacity={trackOpacity} strokeWidth={stroke} fill="none" />
-        <Circle cx={cx} cy={cy} r={rMid} stroke={moveColor} strokeOpacity={trackOpacity} strokeWidth={stroke} fill="none" />
-        <Circle cx={cx} cy={cy} r={rInner} stroke={weeklyColor} strokeOpacity={trackOpacity} strokeWidth={stroke} fill="none" />
-
-        {/* Animated Fill Arcs */}
-        <AnimatedCircle
-          cx={cx}
-          cy={cy}
-          r={rOuter}
-          stroke={habitsColor}
-          strokeWidth={stroke}
-          strokeDasharray={cOuter}
-          strokeDashoffset={outerAnim.interpolate({ inputRange: [0, 1], outputRange: [cOuter, 0] })}
-          strokeLinecap="round"
-          fill="none"
-          rotation="-90"
-          origin={`${cx}, ${cy}`}
-        />
-        <AnimatedCircle
-          cx={cx}
-          cy={cy}
-          r={rMid}
-          stroke={moveColor}
-          strokeWidth={stroke}
-          strokeDasharray={cMid}
-          strokeDashoffset={midAnim.interpolate({ inputRange: [0, 1], outputRange: [cMid, 0] })}
-          strokeLinecap="round"
-          fill="none"
-          rotation="-90"
-          origin={`${cx}, ${cy}`}
-        />
-        <AnimatedCircle
-          cx={cx}
-          cy={cy}
-          r={rInner}
-          stroke={weeklyColor}
-          strokeWidth={stroke}
-          strokeDasharray={cInner}
-          strokeDashoffset={innerAnim.interpolate({ inputRange: [0, 1], outputRange: [cInner, 0] })}
-          strokeLinecap="round"
-          fill="none"
-          rotation="-90"
-          origin={`${cx}, ${cy}`}
-        />
-      </Svg>
-
-      <View style={styles.ringCenter} pointerEvents="none">
-        <Text style={[styles.ringScore, { color: theme.textPrimary }]}>
-          {momentumScore}
-        </Text>
-        <Text style={[styles.ringCaption, { color: theme.textMuted }]}>FLOW</Text>
-      </View>
-    </View>
-  );
-});
-
-/**
  * Lightweight micro-celebration burst around a checkbox (BJ Fogg: Emotions create habits).
  */
 export const CelebrationBurst = memo(function CelebrationBurst({
@@ -710,23 +581,6 @@ const styles = StyleSheet.create({
   pillBtnTxt: {
     fontSize: 13.5,
     fontFamily: FONTS.semibold,
-  },
-  ringCenter: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ringScore: {
-    fontSize: 22,
-    fontFamily: FONTS.display,
-    letterSpacing: -0.7,
-    lineHeight: 24,
-  },
-  ringCaption: {
-    fontSize: 7.5,
-    fontFamily: FONTS.monoBold,
-    letterSpacing: 1.3,
-    marginTop: 1,
   },
   burstContainer: {
     position: 'absolute',

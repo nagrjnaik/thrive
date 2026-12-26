@@ -449,6 +449,8 @@ export interface RitualsExtensionData {
   days: Record<string, DailyRitualEntry>;
   urgesSurfed: number;
   graceShieldsCap?: number;
+  /** All-time highest consecutive weekly streak (persisted even after a reset). */
+  highestStreakWeeks?: number;
 }
 
 

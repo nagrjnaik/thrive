@@ -46,24 +46,43 @@ function isRunningInExpoGo(): boolean {
   }
 }
 
-function loadHealthConnect(): HealthConnectModule | null {
+interface HealthConnectLoadResult {
+  mod: HealthConnectModule | null;
+  detail?: string;
+}
+
+function loadHealthConnectWithReason(): HealthConnectLoadResult {
   if (Platform.OS !== 'android' || isRunningInExpoGo()) {
-    return null;
+    return { mod: null };
   }
   try {
     // `.get()` safely returns null instead of throwing a TurboModule invariant error.
     if (TurboModuleRegistry.get('HealthConnect') == null) {
-      return null;
+      return {
+        mod: null,
+        detail: 'TurboModule "HealthConnect" is not registered in this APK.',
+      };
     }
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const mod = require('react-native-health-connect') as HealthConnectModule;
     if (mod && typeof mod.initialize === 'function' && typeof mod.getSdkStatus === 'function') {
-      return mod;
+      return { mod };
     }
-    return null;
-  } catch {
-    return null;
+    return {
+      mod: null,
+      detail: 'react-native-health-connect loaded without expected API methods.',
+    };
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    return {
+      mod: null,
+      detail: `Health Connect load error: ${reason.slice(0, 140)}`,
+    };
   }
+}
+
+function loadHealthConnect(): HealthConnectModule | null {
+  return loadHealthConnectWithReason().mod;
 }
 
 const REQUIRED_READ_PERMISSIONS = [
@@ -95,16 +114,17 @@ export function getHealthSyncStatus(): HealthSyncStatus {
       };
     }
 
-    const nativeMod = loadHealthConnect();
-    if (!nativeMod) {
+    const loaded = loadHealthConnectWithReason();
+    if (!loaded.mod) {
       return {
         platform: 'android',
         isExpoGo: false,
         canUseNativeHealthConnect: false,
         providerName: 'Android Health Connect',
         headline: 'Rebuild required for Health Connect',
-        detail:
-          'This build does not contain the Health Connect native module yet. Install the latest Thrive APK (v3+) to sync directly.',
+        detail: loaded.detail
+          ? `${loaded.detail} Install the latest Thrive APK (v5+).`
+          : 'This build does not contain the Health Connect native module yet. Install the latest Thrive APK (v5+) to sync directly.',
       };
     }
 
@@ -191,13 +211,15 @@ export async function syncHealthConnectToday(
     };
   }
 
-  const hc = loadHealthConnect();
+  const loaded = loadHealthConnectWithReason();
+  const hc = loaded.mod;
   if (!hc) {
     return {
       ok: false,
       reason: 'unavailable',
-      message:
-        'The Health Connect native module is missing from this build. Please install the updated Thrive APK (v3+).',
+      message: loaded.detail
+        ? `${loaded.detail} Install the updated Thrive APK (v5+).`
+        : 'The Health Connect native module is missing from this build. Please install the updated Thrive APK (v5+).',
     };
   }
 
