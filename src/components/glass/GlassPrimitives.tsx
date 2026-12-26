@@ -217,29 +217,54 @@ export function GlassSegmentedControl<K extends string>({
   style?: StyleProp<ViewStyle>;
 }) {
   const { theme } = useSystemStore();
-  const [trayWidth, setTrayWidth] = useState(0);
+  const [innerWidth, setInnerWidth] = useState(0);
   const activeIdx = Math.max(
     0,
     options.findIndex((o) => o.key === value),
   );
   const slideAnim = useRef(new Animated.Value(activeIdx)).current;
+  const stretchAnim = useRef(new Animated.Value(0)).current;
+  const prevIdxRef = useRef(activeIdx);
 
   useEffect(() => {
-    Animated.spring(slideAnim, {
-      toValue: activeIdx,
-      tension: 210,
-      friction: 22,
-      useNativeDriver: true,
-    }).start();
-  }, [activeIdx, slideAnim]);
+    const moved = prevIdxRef.current !== activeIdx;
+    prevIdxRef.current = activeIdx;
+    if (moved) {
+      stretchAnim.setValue(0);
+      Animated.parallel([
+        Animated.spring(slideAnim, {
+          toValue: activeIdx,
+          tension: 280,
+          friction: 22,
+          mass: 0.72,
+          useNativeDriver: true,
+        }),
+        Animated.sequence([
+          Animated.timing(stretchAnim, {
+            toValue: 1,
+            duration: 90,
+            useNativeDriver: true,
+          }),
+          Animated.spring(stretchAnim, {
+            toValue: 0,
+            tension: 250,
+            friction: 14,
+            useNativeDriver: true,
+          }),
+        ]),
+      ]).start();
+    } else {
+      slideAnim.setValue(activeIdx);
+    }
+  }, [activeIdx, slideAnim, stretchAnim]);
 
   const innerPadding = 4;
   const segmentWidth =
-    trayWidth > 0 ? (trayWidth - innerPadding * 2) / Math.max(1, options.length) : 0;
+    innerWidth > 0 ? innerWidth / Math.max(1, options.length) : 0;
 
-  const onLayout = (e: LayoutChangeEvent) => {
+  const onInnerLayout = (e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width;
-    if (Math.abs(w - trayWidth) > 1) setTrayWidth(w);
+    if (Math.abs(w - innerWidth) > 0.5) setInnerWidth(w);
   };
 
   const safeSegmentWidth = segmentWidth > 0 ? segmentWidth : 1;
@@ -251,10 +276,17 @@ export function GlassSegmentedControl<K extends string>({
         ? options.map((_, idx) => idx * safeSegmentWidth)
         : [0, 0],
   });
+  const thumbScaleX = stretchAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 1.09],
+  });
+  const thumbScaleY = stretchAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0.92],
+  });
 
   return (
     <View
-      onLayout={onLayout}
       style={[
         styles.segTray,
         {
@@ -265,66 +297,69 @@ export function GlassSegmentedControl<K extends string>({
         style,
       ]}
     >
-      {segmentWidth > 0 ? (
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.segThumb,
-            cardElevation(theme.mode),
-            {
-              width: segmentWidth,
-              top: innerPadding,
-              bottom: innerPadding,
-              left: innerPadding,
-              backgroundColor: theme.glassFillStrong,
-              borderColor: theme.glassBorder,
-              transform: [{ translateX }],
-            },
-          ]}
-        />
-      ) : null}
+      <View style={styles.segInnerRow} onLayout={onInnerLayout}>
+        {segmentWidth > 0 ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.segThumb,
+              cardElevation(theme.mode),
+              {
+                width: segmentWidth,
+                backgroundColor: theme.glassFillStrong,
+                borderColor: theme.glassBorder,
+                transform: [
+                  { translateX },
+                  { scaleX: thumbScaleX },
+                  { scaleY: thumbScaleY },
+                ],
+              },
+            ]}
+          />
+        ) : null}
 
-      {options.map((opt) => {
-        const isActive = opt.key === value;
-        return (
-          <Pressable
-            key={opt.key}
-            onPress={() => {
-              if (!isActive) {
-                triggerHaptic('tick');
-                playSoundEffect('tick');
-                onChange(opt.key);
-              }
-            }}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: isActive }}
-            style={styles.segOption}
-          >
-            <Text
-              style={[
-                styles.segLabel,
-                {
-                  color: isActive ? theme.textPrimary : theme.textSecondary,
-                  fontFamily: isActive ? FONTS.semibold : FONTS.medium,
-                },
-              ]}
-              numberOfLines={1}
+        {options.map((opt) => {
+          const isActive = opt.key === value;
+          return (
+            <Pressable
+              key={opt.key}
+              onPress={() => {
+                if (!isActive) {
+                  triggerHaptic('tick');
+                  playSoundEffect('tick');
+                  onChange(opt.key);
+                }
+              }}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isActive }}
+              style={styles.segOption}
             >
-              {opt.label}
-            </Text>
-            {opt.badge !== undefined ? (
               <Text
                 style={[
-                  styles.segBadge,
-                  { color: isActive ? theme.cyan : theme.textMuted },
+                  styles.segLabel,
+                  {
+                    color: isActive ? theme.textPrimary : theme.textSecondary,
+                    fontFamily: isActive ? FONTS.semibold : FONTS.medium,
+                  },
                 ]}
+                numberOfLines={1}
               >
-                {opt.badge}
+                {opt.label}
               </Text>
-            ) : null}
-          </Pressable>
-        );
-      })}
+              {opt.badge !== undefined ? (
+                <Text
+                  style={[
+                    styles.segBadge,
+                    { color: isActive ? theme.cyan : theme.textMuted },
+                  ]}
+                >
+                  {opt.badge}
+                </Text>
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -620,13 +655,20 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   segTray: {
-    flexDirection: 'row',
     borderRadius: SYSTEM_RADIUS.pill,
     borderWidth: 1,
     position: 'relative',
   },
+  segInnerRow: {
+    flexDirection: 'row',
+    position: 'relative',
+    width: '100%',
+  },
   segThumb: {
     position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
     borderRadius: SYSTEM_RADIUS.pill,
     borderWidth: 1,
   },

@@ -10,6 +10,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { GlassBackdrop, GlassCard } from '@/components/glass/GlassPrimitives';
 import { FloatingGlassToast } from '@/components/MilestoneBanner';
+import { ModuleArtwork } from '@/components/ModuleArtwork';
 import { SleepHistoryCard } from '@/components/SleepHistoryCard';
 import { SleepLoggerCard } from '@/components/SleepLoggerCard';
 import { SleepSummaryCard } from '@/components/SleepSummaryCard';
@@ -67,15 +68,18 @@ export default function SleepScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.topHeader}>
-            <Text style={[styles.eyebrow, { color: theme.textMuted }]}>
-              RECOVERY
-            </Text>
-            <View style={styles.titleRow}>
-              <Text style={[styles.screenTitle, { color: theme.textPrimary }]}>
-                Sleep
+            <View>
+              <Text style={[styles.eyebrow, { color: theme.textMuted }]}>
+                RECOVERY
               </Text>
-              <View style={[styles.titleDot, { backgroundColor: theme.cyan }]} />
+              <View style={styles.titleRow}>
+                <Text style={[styles.screenTitle, { color: theme.textPrimary }]}>
+                  Sleep
+                </Text>
+                <View style={[styles.titleDot, { backgroundColor: theme.cyan }]} />
+              </View>
             </View>
+            <ModuleArtwork variant="sleep" />
           </View>
 
           <SleepSummaryCard
@@ -131,7 +135,12 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   loadingScreen: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   scrollContent: { paddingTop: 12 },
-  topHeader: { marginBottom: 16 },
+  topHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
   eyebrow: { fontSize: 9.5, fontFamily: FONTS.monoBold, letterSpacing: 1.3, marginBottom: 2 },
   titleRow: { flexDirection: 'row', alignItems: 'baseline', gap: 3 },
   screenTitle: { fontSize: 34, fontFamily: FONTS.display, letterSpacing: -1.3, lineHeight: 37 },

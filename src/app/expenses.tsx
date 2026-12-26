@@ -30,6 +30,7 @@ import { useConfirm } from '@/components/ConfirmDialog';
 import { ExpenseHistoryCard } from '@/components/ExpenseHistoryCard';
 import { GlassBackdrop, GlassCard, GlassSegmentedControl } from '@/components/glass/GlassPrimitives';
 import { FloatingGlassToast } from '@/components/MilestoneBanner';
+import { ModuleArtwork } from '@/components/ModuleArtwork';
 import { MonthlyIncomeCard } from '@/components/MonthlyIncomeCard';
 import { RecurringBillModal } from '@/components/RecurringBillModal';
 import { WeeklyBudgetCard } from '@/components/WeeklyBudgetCard';
@@ -219,6 +220,7 @@ export default function ExpensesScreen() {
               </View>
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <ModuleArtwork variant="spend" />
               <Pressable
                 onPress={() => setYearlyVisible(true)}
                 style={[

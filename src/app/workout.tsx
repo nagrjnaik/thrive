@@ -17,6 +17,7 @@ import { useConfirm } from '@/components/ConfirmDialog';
 import { DailyMetricsStrip } from '@/components/DailyMetricsStrip';
 import { GlassBackdrop, GlassCard } from '@/components/glass/GlassPrimitives';
 import { FloatingGlassToast } from '@/components/MilestoneBanner';
+import { ModuleArtwork } from '@/components/ModuleArtwork';
 import { WorkoutHistoryCard } from '@/components/WorkoutHistoryCard';
 import { WorkoutSummaryCard } from '@/components/WorkoutSummaryCard';
 import { WorkoutTemplateModal } from '@/components/WorkoutTemplateModal';
@@ -127,6 +128,7 @@ export default function WorkoutScreen() {
                 <View style={[styles.titleDot, { backgroundColor: theme.cyan }]} />
               </View>
             </View>
+            <ModuleArtwork variant="train" />
           </View>
 
           <WorkoutSummaryCard

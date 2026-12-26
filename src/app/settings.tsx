@@ -31,6 +31,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { GlassBackdrop, GlassCard, GlassSegmentedControl } from '@/components/glass/GlassPrimitives';
 import { GoogleDriveSyncModal } from '@/components/GoogleDriveSyncModal';
+import { ModuleArtwork } from '@/components/ModuleArtwork';
 import { ProfileModal } from '@/components/ProfileModal';
 import { RankDetailsModal } from '@/components/RankDetailsModal';
 import { ScreenErrorBoundary } from '@/components/ScreenErrorBoundary';
@@ -220,15 +221,18 @@ function SettingsScreenContent() {
         >
           {/* Header */}
           <View style={styles.header}>
-            <Text style={[styles.eyebrow, { color: theme.textMuted }]}>
-              PREFERENCES
-            </Text>
-            <View style={styles.titleRow}>
-              <Text style={[styles.screenTitle, { color: theme.textPrimary }]}>
-                More
+            <View>
+              <Text style={[styles.eyebrow, { color: theme.textMuted }]}>
+                PREFERENCES
               </Text>
-              <View style={[styles.titleDot, { backgroundColor: theme.cyan }]} />
+              <View style={styles.titleRow}>
+                <Text style={[styles.screenTitle, { color: theme.textPrimary }]}>
+                  More
+                </Text>
+                <View style={[styles.titleDot, { backgroundColor: theme.cyan }]} />
+              </View>
             </View>
+            <ModuleArtwork variant="more" />
           </View>
 
           {/* Profile Glass Card */}
@@ -688,6 +692,9 @@ const styles = StyleSheet.create({
     paddingBottom: 126,
   },
   header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: 18,
   },
   eyebrow: {

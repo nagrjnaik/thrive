@@ -68,13 +68,15 @@ const TAB_LABELS: Record<string, string> = {
 const TAB_ORDER = new Set(['index', 'workout', 'study', 'sleep', 'expenses', 'settings']);
 
 /**
- * Floating Translucent Pill Dock:
- * real frosted blur + specular light rim + sliding spring active capsule + hardware haptic tick.
+ * Floating Pill Dock with pixel-accurate centering and liquid glass droplet animation:
+ * - Measures the inner borderless row so borderWidth never offsets the capsule.
+ * - Stretches horizontally & compresses vertically mid-travel like a fluid droplet,
+ *   then pops cleanly into place with a specular glossy highlight and icon bounce.
  */
 function FloatingDockTabBar({ state, emitter, navigateToTab, navigation, insets }: any) {
   const { theme } = useSystemStore();
   const bottomOffset = Math.max(10, (insets?.bottom ?? 0) + 8);
-  const [dockWidth, setDockWidth] = useState(0);
+  const [innerWidth, setInnerWidth] = useState(0);
 
   const visibleRoutes = (state?.routes ?? []).filter((route: any) =>
     TAB_ORDER.has(route.name),
@@ -86,25 +88,62 @@ function FloatingDockTabBar({ state, emitter, navigateToTab, navigation, insets 
   );
 
   const slideAnim = useRef(new Animated.Value(activeVisibleIndex)).current;
+  const dropStretch = useRef(new Animated.Value(0)).current;
+  const iconPop = useRef(new Animated.Value(1)).current;
+  const prevIdxRef = useRef(activeVisibleIndex);
 
   useEffect(() => {
-    Animated.spring(slideAnim, {
-      toValue: activeVisibleIndex,
-      tension: 210,
-      friction: 22,
-      useNativeDriver: true,
-    }).start();
-  }, [activeVisibleIndex, slideAnim]);
+    const moved = prevIdxRef.current !== activeVisibleIndex;
+    prevIdxRef.current = activeVisibleIndex;
 
-  const innerPad = 5;
+    if (moved) {
+      dropStretch.setValue(0);
+      iconPop.setValue(0.82);
+
+      Animated.parallel([
+        Animated.spring(slideAnim, {
+          toValue: activeVisibleIndex,
+          tension: 290,
+          friction: 22,
+          mass: 0.72,
+          useNativeDriver: true,
+        }),
+        // Glass droplet squash-and-stretch impulse
+        Animated.sequence([
+          Animated.timing(dropStretch, {
+            toValue: 1,
+            duration: 95,
+            useNativeDriver: true,
+          }),
+          Animated.spring(dropStretch, {
+            toValue: 0,
+            tension: 260,
+            friction: 14,
+            useNativeDriver: true,
+          }),
+        ]),
+        // Snappy active icon pop
+        Animated.spring(iconPop, {
+          toValue: 1,
+          tension: 340,
+          friction: 12,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    } else {
+      slideAnim.setValue(activeVisibleIndex);
+    }
+  }, [activeVisibleIndex, dropStretch, iconPop, slideAnim]);
+
   const slotWidth =
-    dockWidth > 0 && visibleRoutes.length > 0
-      ? (dockWidth - innerPad * 2) / visibleRoutes.length
+    innerWidth > 0 && visibleRoutes.length > 0
+      ? innerWidth / visibleRoutes.length
       : 0;
 
-  const onLayout = (e: LayoutChangeEvent) => {
+  // Measure the borderless inner row — zero borderWidth drift on any tab!
+  const onInnerLayout = (e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width;
-    if (Math.abs(w - dockWidth) > 1) setDockWidth(w);
+    if (Math.abs(w - innerWidth) > 0.5) setInnerWidth(w);
   };
 
   const safeSlotWidth = slotWidth > 0 ? slotWidth : 1;
@@ -117,18 +156,26 @@ function FloatingDockTabBar({ state, emitter, navigateToTab, navigation, insets 
         : [0, 0],
   });
 
+  const dropletScaleX = dropStretch.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 1.15],
+  });
+  const dropletScaleY = dropStretch.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0.89],
+  });
+
   return (
     <View
       pointerEvents="box-none"
       style={[styles.dockOuter, { bottom: bottomOffset }]}
     >
       <View
-        onLayout={onLayout}
         style={[
           styles.dock,
           {
             backgroundColor: theme.tabBarBg,
-            borderColor: theme.glassBorder,
+            borderColor: theme.border,
             shadowColor: theme.mode === 'light' ? '#0F172A' : '#000000',
           },
         ]}
@@ -153,7 +200,7 @@ function FloatingDockTabBar({ state, emitter, navigateToTab, navigation, insets 
           />
         )}
 
-        {/* Top specular bevel */}
+        {/* Top bevel specular sheen */}
         <LinearGradient
           colors={[theme.glassSpecular, theme.glassSpecularFade]}
           start={{ x: 0.5, y: 0 }}
@@ -162,80 +209,97 @@ function FloatingDockTabBar({ state, emitter, navigateToTab, navigation, insets 
           pointerEvents="none"
         />
 
-        {/* Sliding active glass capsule */}
-        {slotWidth > 0 ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              styles.activeCapsule,
-              {
-                width: slotWidth,
-                top: innerPad,
-                bottom: innerPad,
-                left: innerPad,
-                backgroundColor: theme.cyan,
-                shadowColor: theme.cyan,
-                transform: [{ translateX }],
-              },
-            ]}
-          />
-        ) : null}
-
-        {visibleRoutes.map((route: any) => {
-          const routeIndex = state.routes.findIndex((r: any) => r.key === route.key);
-          const isFocused = state.index === routeIndex;
-          const Icon = TAB_ICONS[route.name as keyof typeof TAB_ICONS] ?? Check;
-          const label = TAB_LABELS[route.name] ?? route.name;
-
-          const onPress = () => {
-            const eventEmitter = emitter ?? navigation;
-            const event = eventEmitter?.emit?.({
-              type: 'tabPress',
-              target: route.key,
-              canPreventDefault: true,
-            });
-            if (!isFocused && !event?.defaultPrevented) {
-              triggerHaptic('tick');
-              playSoundEffect('tick');
-              if (typeof navigateToTab === 'function') {
-                navigateToTab(route.key);
-              } else {
-                navigation?.navigate?.(route.name, route.params);
-              }
-            }
-          };
-
-          const fg = isFocused ? '#FFFFFF' : theme.textMuted;
-
-          return (
-            <Pressable
-              key={route.key}
-              onPress={onPress}
-              accessibilityRole="button"
-              accessibilityState={isFocused ? { selected: true } : {}}
-              accessibilityLabel={label}
-              style={styles.dockItem}
+        {/* Inner borderless measurement row guarantees exact 0px centering */}
+        <View style={styles.dockInnerRow} onLayout={onInnerLayout}>
+          {slotWidth > 0 ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.activeCapsule,
+                {
+                  width: slotWidth,
+                  backgroundColor: theme.cyan,
+                  shadowColor: theme.cyan,
+                  transform: [
+                    { translateX },
+                    { scaleX: dropletScaleX },
+                    { scaleY: dropletScaleY },
+                  ],
+                },
+              ]}
             >
-              <Icon
-                size={isFocused ? 17.5 : 18}
-                color={fg}
-                strokeWidth={isFocused ? 2.5 : 1.85}
+              {/* Glossy liquid droplet top highlight */}
+              <LinearGradient
+                colors={['rgba(255,255,255,0.40)', 'rgba(255,255,255,0.0)']}
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 1 }}
+                style={styles.dropletGloss}
               />
-              <Text
-                style={[
-                  styles.dockLabel,
-                  {
-                    color: fg,
-                    fontFamily: isFocused ? FONTS.semibold : FONTS.medium,
-                  },
-                ]}
-                numberOfLines={1}
+            </Animated.View>
+          ) : null}
+
+          {visibleRoutes.map((route: any) => {
+            const routeIndex = state.routes.findIndex((r: any) => r.key === route.key);
+            const isFocused = state.index === routeIndex;
+            const Icon = TAB_ICONS[route.name as keyof typeof TAB_ICONS] ?? Check;
+            const label = TAB_LABELS[route.name] ?? route.name;
+
+            const onPress = () => {
+              const eventEmitter = emitter ?? navigation;
+              const event = eventEmitter?.emit?.({
+                type: 'tabPress',
+                target: route.key,
+                canPreventDefault: true,
+              });
+              if (!isFocused && !event?.defaultPrevented) {
+                triggerHaptic('tick');
+                playSoundEffect('tick');
+                if (typeof navigateToTab === 'function') {
+                  navigateToTab(route.key);
+                } else {
+                  navigation?.navigate?.(route.name, route.params);
+                }
+              }
+            };
+
+            const fg = isFocused ? '#FFFFFF' : theme.textMuted;
+
+            return (
+              <Pressable
+                key={route.key}
+                onPress={onPress}
+                accessibilityRole="button"
+                accessibilityState={isFocused ? { selected: true } : {}}
+                accessibilityLabel={label}
+                style={styles.dockItem}
               >
-                {label}
-              </Text>
-            </Pressable>
-          );
-        })}
+                <Animated.View
+                  style={{
+                    transform: [{ scale: isFocused ? iconPop : 1 }],
+                  }}
+                >
+                  <Icon
+                    size={isFocused ? 17.5 : 18}
+                    color={fg}
+                    strokeWidth={isFocused ? 2.5 : 1.85}
+                  />
+                </Animated.View>
+                <Text
+                  style={[
+                    styles.dockLabel,
+                    {
+                      color: fg,
+                      fontFamily: isFocused ? FONTS.semibold : FONTS.medium,
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
     </View>
   );
@@ -316,7 +380,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   dock: {
-    flexDirection: 'row',
     width: '100%',
     maxWidth: 444,
     borderRadius: 32,
@@ -328,6 +391,11 @@ const styles = StyleSheet.create({
     shadowRadius: 28,
     elevation: 12,
   },
+  dockInnerRow: {
+    flexDirection: 'row',
+    position: 'relative',
+    width: '100%',
+  },
   dockSpecular: {
     position: 'absolute',
     top: 0,
@@ -337,11 +405,23 @@ const styles = StyleSheet.create({
   },
   activeCapsule: {
     position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
     borderRadius: 27,
+    overflow: 'hidden',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 10,
     elevation: 3,
+  },
+  dropletGloss: {
+    position: 'absolute',
+    top: 0,
+    left: 6,
+    right: 6,
+    height: 18,
+    borderRadius: 9,
   },
   dockItem: {
     flex: 1,
