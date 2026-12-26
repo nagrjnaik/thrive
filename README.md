@@ -6,6 +6,20 @@ Designed around a calm, solid-surface frosted UI (**Light** & **Dark** modes, **
 
 ---
 
+## Download Android APK
+
+Get the ready-to-install Android build directly from GitHub Releases (no build setup required):
+
+- **[Download `thrive.apk` (Latest Release — v1.0.0, 109.5 MB)](https://github.com/nagrjnaik/thrive/releases/latest/download/thrive.apk)**
+- [View all releases & release notes](https://github.com/nagrjnaik/thrive/releases)
+
+**Install on Android:**
+1. Tap the download link above on your phone.
+2. Open the downloaded `thrive.apk` file and allow *Install unknown apps* if prompted.
+3. Optional: install/update **Health Connect** and enable Google Fit sync to pull steps, sleep, and weight directly into Thrive.
+
+---
+
 ## Features
 
 - **Today (`src/app/index.tsx`)**
